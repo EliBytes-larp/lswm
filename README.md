@@ -2,16 +2,20 @@
 
 Minimal X11 tiling/floating window manager (C, Xlib + Xinerama).
 
-## Build
+## Dependencies
 
-```sh
-make
-```
+- `gcc` (or `cc`)
+- `make`
+- `libX11`
+- `libXinerama`
 
 ## Install
 
 ```sh
-sudo make install
+git clone https://github.com/EliBytes-larp/lswm.git
+cd lswm
+make
+sudo make clean install
 ```
 
 ## Keybinds
@@ -36,4 +40,4 @@ Mouse: `Mod+Left` drag move, `Mod+Right` drag resize.
 
 ## Config
 
-Edit `config.h`, then rebuild with `make`.
+Edit `config.h`, then rebuild with `sudo make clean install`.
