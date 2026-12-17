@@ -1,0 +1,6 @@
+[Desktop Entry]
+Name=lswm
+Comment=Light Small Window Manager
+Exec=lswm
+Type=Application
+Icon=utilities-terminal
