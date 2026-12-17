@@ -5,7 +5,7 @@
 #include <X11/XF86keysym.h>
 
 // appearance & layout
-static const unsigned int borderpx = 2;    // window border width
+static const unsigned int borderpx = 1;    // window border width
 static const unsigned int gappih   = 8;    // inner gap between windows
 static const unsigned int gappoh   = 8;    // outer gap to screen edge
 static const float mfact           = 0.55f;// master area size ratio

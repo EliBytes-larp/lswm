@@ -83,6 +83,7 @@ static int nmons;
 static int selmon;
 static int skip_enter = 0;
 static int saved_px = -1, saved_py = -1;
+static int scanning = 0;
 static Cursor cur_norm, cur_move, cur_resize;
 static Client *clients_all;
 static unsigned long normcol, selcol, bgcol;
@@ -327,6 +328,7 @@ static void resizeclient(Client *c, int x, int y, int w, int h) {
         if (w < 40) w = 40;
         if (h < 40) h = 40;
     }
+    if (c->x == x && c->y == y && c->w == w && c->h == h) return;
     c->x = x; c->y = y; c->w = w; c->h = h;
     XMoveResizeWindow(dpy, c->win, c->x, c->y, (unsigned int)c->w, (unsigned int)c->h);
     if (oldw != c->w || oldh != c->h) sendconfigure(c);
@@ -339,6 +341,27 @@ static void tile(Monitor *m) {
     Client *c;
     for (c = m->clients; c; c = c->next) if (isvisible(c, m) && !c->isfloating && !c->isfullscreen) n++;
     if (n == 0) return;
+    if (n > 5) {
+        unsigned int cols = 2, rows, r, col, row;
+        while (cols * cols < n) cols++;
+        rows = (n + cols - 1) / cols;
+        for (c = m->clients, i = 0; c; c = c->next) {
+            if (!isvisible(c, m) || c->isfloating || c->isfullscreen) continue;
+            col = i % cols; row = i / cols;
+            r = (row == rows - 1) ? (n - row * cols) : cols;
+            {
+                int cw = ((int)m->ww - 2*(int)oh - (int)(r - 1)*(int)ih) / (int)r - 2*(int)borderpx;
+                int ch = ((int)m->wh - 2*(int)oh - (int)(rows - 1)*(int)ih) / (int)rows - 2*(int)borderpx;
+                int cx = m->wx + (int)oh + (int)col * (cw + 2*(int)borderpx + (int)ih);
+                int cy = m->wy + (int)oh + (int)row * (ch + 2*(int)borderpx + (int)ih);
+                if (cw < 40) cw = 40;
+                if (ch < 40) ch = 40;
+                resizeclient(c, cx, cy, cw, ch);
+            }
+            i++;
+        }
+        return;
+    }
     mw = (n > 1) ? (unsigned int)(m->ww * m->mfact) : (unsigned int)(m->ww - 2 * oh);
     for (c = m->clients; c; c = c->next) if (isvisible(c, m) && !c->isfloating && !c->isfullscreen && ++i > 1) sf += c->cfact;
     i = 0;
@@ -607,8 +630,7 @@ static void manage(Window w, XWindowAttributes *wa) {
         XRaiseWindow(dpy, w);
     }
     updateclientlist();
-    arrange(&mons[c->mon]);
-    focus(c);
+    if (!scanning) { arrange(&mons[c->mon]); focus(c); }
 }
 static void unmanage(Client *c, int destroyed) {
     Monitor *m = clientmon(c);
@@ -931,10 +953,20 @@ static void resizewin(const Arg *a) {
         resizeclient(c, nx, ny, nw, nh);
        
     } else {
+        int idx = 0, cidx = -1;
+        Client *t;
+        for (t = m->clients; t; t = t->next) {
+            if (!isvisible(t, m) || t->isfloating || t->isfullscreen) continue;
+            if (t == c) cidx = idx;
+            idx++;
+        }
         if (a->i == 0) m->mfact = CLAMP(m->mfact - 0.02f, 0.1f, 0.9f);
         if (a->i == 1) m->mfact = CLAMP(m->mfact + 0.02f, 0.1f, 0.9f);
-        if (a->i == 2) c->cfact = CLAMP(c->cfact - 0.1f, 0.2f, 4.0f);
-        if (a->i == 3) c->cfact = CLAMP(c->cfact + 0.1f, 0.2f, 4.0f);
+        if (cidx > 0) {
+            int firststack = (cidx == 1);
+            if (a->i == 2) c->cfact = CLAMP(c->cfact + (firststack ? -0.1f : 0.1f), 0.2f, 4.0f);
+            if (a->i == 3) c->cfact = CLAMP(c->cfact + (firststack ? 0.1f : -0.1f), 0.2f, 4.0f);
+        }
         arrange(m);
     }
 }
@@ -1061,12 +1093,17 @@ static void scan(void) {
     Window d1, d2, *wins = NULL;
     XWindowAttributes wa;
     if (XQueryTree(dpy, root, &d1, &d2, &wins, &num)) {
+        scanning = 1;
         for (i = 0; i < num; i++) {
             if (!XGetWindowAttributes(dpy, wins[i], &wa)) continue;
             if (wa.override_redirect || wa.map_state != IsViewable) continue;
+            if (wintoclient(wins[i])) continue;
             manage(wins[i], &wa);
         }
+        scanning = 0;
         if (wins) XFree(wins);
+        arrangemons();
+        focus(NULL);
     }
 }
 static void setup(void) {
