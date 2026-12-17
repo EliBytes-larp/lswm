@@ -20,8 +20,8 @@
 #define CLAMP(v,lo,hi) MIN(MAX((v),(lo)),(hi))
 
 enum { NetSupported, NetWMName, NetWMState, NetWMStateFullscreen, NetActiveWindow,
-       NetWMWindowType, NetWMWindowTypeDialog, NetClientList, NetCurrentDesktop,
-       NetNumberOfDesktops, NetSupportingWMCheck, NetWMCheck, NetLast };
+       NetWMWindowType, NetWMWindowTypeDialog, NetWMWindowTypeDock, NetClientList, NetCurrentDesktop,
+       NetNumberOfDesktops, NetSupportingWMCheck, NetWMStrut, NetWMStrutPartial, NetWorkarea, NetWMCheck, NetLast };
 enum { WMProtocols, WMDelete, WMState, WMTakeFocus, WMLast };
 
 typedef union { int i; float f; const char **v; } Arg;
@@ -33,6 +33,7 @@ struct Client {
     int isfloating, isfullscreen, oldfloating;
     int mon;
     int ignore_unmap;
+    float cfact;
     Window win;
     Client *next;
     Client *snext;
@@ -80,6 +81,8 @@ static Atom netatom[NetLast], wmatom[WMLast];
 static Monitor *mons;
 static int nmons;
 static int selmon;
+static int skip_enter = 0;
+static int saved_px = -1, saved_py = -1;
 static Cursor cur_norm, cur_move, cur_resize;
 static Client *clients_all;
 static unsigned long normcol, selcol, bgcol;
@@ -308,41 +311,58 @@ static void resizeclient(Client *c, int x, int y, int w, int h) {
     int oldw = c->w, oldh = c->h;
     if (c->isfloating || c->isfullscreen) applysizehints(c, &w, &h);
     if (c->isfloating && !c->isfullscreen) {
-        if (w > m->ww) w = m->ww - 2 * (int)borderpx;
-        if (h > m->wh) h = m->wh - 2 * (int)borderpx;
+        int maxw = m->ww - 2 * (int)borderpx;
+        int maxh = m->wh - 2 * (int)borderpx;
+        if (w > maxw) w = maxw;
+        if (h > maxh) h = maxh;
+        if (w < 80) w = 80;
+        if (h < 50) h = 50;
         if (x < m->wx) x = m->wx;
         if (y < m->wy) y = m->wy;
-        if (x + w > m->wx + m->ww) x = m->wx + m->ww - w;
-        if (y + h > m->wy + m->wh) y = m->wy + m->wh - h;
+        if (x + w + 2 * (int)borderpx > m->wx + m->ww) x = m->wx + m->ww - w - 2 * (int)borderpx;
+        if (y + h + 2 * (int)borderpx > m->wy + m->wh) y = m->wy + m->wh - h - 2 * (int)borderpx;
         if (x < m->wx) x = m->wx;
         if (y < m->wy) y = m->wy;
+    } else {
+        if (w < 40) w = 40;
+        if (h < 40) h = 40;
     }
-    if (w < 40) w = 40;
-    if (h < 40) h = 40;
     c->x = x; c->y = y; c->w = w; c->h = h;
     XMoveResizeWindow(dpy, c->win, c->x, c->y, (unsigned int)c->w, (unsigned int)c->h);
     if (oldw != c->w || oldh != c->h) sendconfigure(c);
 }
 static void tile(Monitor *m) {
-    unsigned int i = 0, n = 0, mw, my, ty;
+    unsigned int i = 0, n = 0, mw;
     unsigned int oh = gappoh, ih = gappih;
+    int stacky, sh_total;
+    float sf = 0.0f;
     Client *c;
     for (c = m->clients; c; c = c->next) if (isvisible(c, m) && !c->isfloating && !c->isfullscreen) n++;
     if (n == 0) return;
     mw = (n > 1) ? (unsigned int)(m->ww * m->mfact) : (unsigned int)(m->ww - 2 * oh);
-    for (i = 0, my = oh, ty = oh, c = m->clients; c; c = c->next) {
+    for (c = m->clients; c; c = c->next) if (isvisible(c, m) && !c->isfloating && !c->isfullscreen && ++i > 1) sf += c->cfact;
+    i = 0;
+    stacky = m->wy + (int)oh;
+    sh_total = m->wh - 2 * (int)oh - (int)(n > 1 ? (n - 2) * ih : 0);
+    for (c = m->clients; c; c = c->next) {
         if (!isvisible(c, m) || c->isfloating || c->isfullscreen) continue;
         if (i == 0) {
             unsigned int cw = (n == 1 ? (unsigned int)m->ww - 2*oh : mw - oh) - 2*(unsigned int)borderpx;
             unsigned int ch = (unsigned int)m->wh - 2*oh - 2*(unsigned int)borderpx;
-            resizeclient(c, m->wx + (int)oh, m->wy + (int)my, (int)cw, (int)ch);
+            resizeclient(c, m->wx + (int)oh, m->wy + (int)oh, (int)cw, (int)ch);
         } else {
-            unsigned int rem = n - 1;
-            unsigned int cw = (unsigned int)m->ww - mw - ih - oh - 2*(unsigned int)borderpx;
-            unsigned int ch = ((unsigned int)m->wh - 2*oh - (rem - 1) * ih) / rem - 2*(unsigned int)borderpx;
-            if ((int)ch < 40) ch = 40;
-            resizeclient(c, m->wx + (int)mw + (int)ih, m->wy + (int)ty, (int)cw, (int)ch);
-            ty += ch + 2*borderpx + ih;
+            int rem = (int)n - (int)i;
+            int cw = (int)m->ww - (int)mw - (int)ih - (int)oh - 2*(int)borderpx;
+            int ch;
+            if (i == n - 1) ch = m->wy + m->wh - (int)oh - stacky;
+            else ch = (int)((sh_total - (rem - 1) * (int)ih) * (c->cfact / (sf > 0.0f ? sf : 1.0f)));
+            if (ch < 60) ch = 60;
+            if (stacky + ch > m->wy + m->wh - (int)oh - (rem - 1) * 60) ch = m->wy + m->wh - (int)oh - stacky - (rem - 1) * 60;
+            if (ch < 60) ch = 60;
+            resizeclient(c, m->wx + (int)mw + (int)ih, stacky, cw, ch - 2*(int)borderpx);
+            stacky += ch + (int)ih;
+            sf -= c->cfact;
+            sh_total -= ch;
         }
         i++;
     }
@@ -380,6 +400,41 @@ static int wintomon(Window w) {
     (void)w;
     return selmon;
 }
+static void applystruts(void) {
+    unsigned int i, num; Window d1, d2, *wins = NULL;
+    int left = 0, right = 0, top = 0, bottom = 0;
+    if (!XQueryTree(dpy, root, &d1, &d2, &wins, &num)) return;
+    for (i = 0; i < num; i++) {
+        Atom da; int di; unsigned long n, dl; unsigned char *pr = NULL; long *s;
+        if (XGetWindowProperty(dpy, wins[i], netatom[NetWMStrutPartial], 0, 12, False, XA_CARDINAL, &da, &di, &n, &dl, &pr) == Success && pr && n >= 4) {
+            s = (long*)pr; if (s[0]>left) left=s[0]; if (s[1]>right) right=s[1]; if (s[2]>top) top=s[2]; if (s[3]>bottom) bottom=s[3]; XFree(pr);
+        } else {
+            if (pr) XFree(pr);
+            pr = NULL;
+            if (XGetWindowProperty(dpy, wins[i], netatom[NetWMStrut], 0, 4, False, XA_CARDINAL, &da, &di, &n, &dl, &pr) == Success && pr && n >= 4) {
+                s = (long*)pr; if (s[0]>left) left=s[0]; if (s[1]>right) right=s[1]; if (s[2]>top) top=s[2]; if (s[3]>bottom) bottom=s[3];
+            }
+            if (pr) XFree(pr);
+        }
+    }
+    if (wins) XFree(wins);
+    for (int mi = 0; mi < nmons; mi++) {
+        Monitor *m = &mons[mi];
+        int l = left - m->x; int t = top - m->y; int r = (m->x + m->w) - (sw - right); int b = (m->y + m->h) - (sh - bottom);
+        if (l < 0) l = 0;
+        if (t < 0) t = 0;
+        if (r < 0) r = 0;
+        if (b < 0) b = 0;
+        m->wx = m->x + l; m->wy = m->y + t; m->ww = m->w - l - r; m->wh = m->h - t - b;
+        if (m->ww < 100) m->ww = 100;
+        if (m->wh < 100) m->wh = 100;
+    }
+    {
+        unsigned long wa[36]; int nset = nmons < 9 ? nmons : 9;
+        for (int mi = 0; mi < nset; mi++) { wa[mi*4+0]=(unsigned long)mons[mi].wx; wa[mi*4+1]=(unsigned long)mons[mi].wy; wa[mi*4+2]=(unsigned long)mons[mi].ww; wa[mi*4+3]=(unsigned long)mons[mi].wh; }
+        XChangeProperty(dpy, root, netatom[NetWorkarea], XA_CARDINAL, 32, PropModeReplace, (unsigned char*)wa, nset*4);
+    }
+}
 static void updategeom(void) {
     XineramaScreenInfo *info = NULL;
     int n = 0;
@@ -401,6 +456,7 @@ static void updategeom(void) {
         mons[0].sel = NULL;
         selmon = 0;
         if (info) XFree(info);
+        applystruts();
         return;
     }
 
@@ -443,6 +499,7 @@ static void updategeom(void) {
     nmons = count;
     if (selmon >= nmons) selmon = nmons - 1;
     XFree(info);
+    applystruts();
 }
 static void grabkeys(void) {
     unsigned int mods[] = { 0, LockMask, Mod2Mask, LockMask|Mod2Mask };
@@ -492,30 +549,27 @@ static void setfullscreen(Client *c, int fs) {
     }
     sendconfigure(c);
 }
-static int isdialog(Window w) {
-    Atom da, *atoms = NULL;
-    int di, ok = 0;
-    unsigned long n, dl;
-    unsigned char *p = NULL;
+static int isfixed(Window w) {
+    XSizeHints h; long m;
+    if (XGetWMNormalHints(dpy, w, &h, &m))
+        if ((h.flags & PMinSize) && (h.flags & PMaxSize) && h.min_width == h.max_width && h.min_height == h.max_height) return 1;
+    return 0;
+}
+static int haswtype(Window w, Atom t) {
+    Atom da, *a = NULL; int di, ok = 0; unsigned long n, dl; unsigned char *p = NULL;
     if (XGetWindowProperty(dpy, w, netatom[NetWMWindowType], 0, 16, False, XA_ATOM, &da, &di, &n, &dl, &p) == Success && p) {
-        atoms = (Atom *)p;
-        for (unsigned long i = 0; i < n; i++) if (atoms[i] == netatom[NetWMWindowTypeDialog]) { ok = 1; break; }
+        a = (Atom *)p;
+        for (unsigned long i = 0; i < n; i++) if (a[i] == t) { ok = 1; break; }
         XFree(p);
     }
     return ok;
 }
-static int isfixed(Window w) {
-    XSizeHints h; long msize;
-    if (XGetWMNormalHints(dpy, w, &h, &msize)) {
-        if ((h.flags & PMinSize) && (h.flags & PMaxSize) && h.min_width == h.max_width && h.min_height == h.max_height)
-            return 1;
-    }
-    return 0;
-}
 static void manage(Window w, XWindowAttributes *wa) {
-    Client *c = ecalloc(1, sizeof(Client));
+    Client *c;
     Window trans = None;
     Monitor *m = &mons[selmon];
+    if (haswtype(w, netatom[NetWMWindowTypeDock])) { XMapWindow(dpy, w); XSelectInput(dpy, w, PropertyChangeMask); applystruts(); arrangemons(); return; }
+    c = ecalloc(1, sizeof(Client));
     c->win = w;
     c->x = wa->x; c->y = wa->y; c->w = wa->width; c->h = wa->height;
     c->oldx = c->x; c->oldy = c->y; c->oldw = c->w; c->oldh = c->h;
@@ -526,6 +580,7 @@ static void manage(Window w, XWindowAttributes *wa) {
     c->isfullscreen = 0;
     c->oldfloating = 0;
     c->ignore_unmap = 0;
+    c->cfact = 1.0f;
     updatetitle(c);
     if (c->w < 10) c->w = 400;
     if (c->h < 10) c->h = 300;
@@ -534,7 +589,7 @@ static void manage(Window w, XWindowAttributes *wa) {
     XSelectInput(dpy, w, EnterWindowMask|FocusChangeMask|PropertyChangeMask|StructureNotifyMask);
     grabbuttons(c, 0);
     if (XGetTransientForHint(dpy, w, &trans) && trans) c->isfloating = 1;
-    if (isdialog(w) || isfixed(w)) c->isfloating = 1;
+    if (haswtype(w, netatom[NetWMWindowTypeDialog]) || isfixed(w)) c->isfloating = 1;
     attachglobal(c);
     attach(c);
     setclientstate(c, NormalState);
@@ -634,7 +689,12 @@ static void onconfigurenotify(XEvent *e) {
 static void onenternotify(XEvent *e) {
     XCrossingEvent *ev = &e->xcrossing;
     Client *c;
+    int x, y, di; unsigned int du; Window dw;
     if ((ev->mode != NotifyNormal || ev->detail == NotifyInferior) && ev->window != root) return;
+    if (skip_enter && XQueryPointer(dpy, root, &dw, &dw, &x, &y, &di, &di, &du)) {
+        if (x == saved_px && y == saved_py) return;
+        skip_enter = 0;
+    }
     c = wintoclient(ev->window);
     if (c) {
         if (selmon != c->mon) selmon = c->mon;
@@ -644,10 +704,13 @@ static void onenternotify(XEvent *e) {
 static void onpropertynotify(XEvent *e) {
     XPropertyEvent *ev = &e->xproperty;
     Client *c = wintoclient(ev->window);
-    if (!c) return;
+    if (!c) {
+        if (ev->atom == netatom[NetWMStrut] || ev->atom == netatom[NetWMStrutPartial]) { applystruts(); arrangemons(); }
+        return;
+    }
     if (ev->atom == XA_WM_NAME || ev->atom == netatom[NetWMName]) updatetitle(c);
     if (ev->atom == netatom[NetWMWindowType]) {
-        if (isdialog(c->win) && !c->isfloating) {
+        if (haswtype(c->win, netatom[NetWMWindowTypeDialog]) && !c->isfloating) {
             Monitor *m = clientmon(c);
             c->isfloating = 1;
             c->x = m->wx + (m->ww - c->w) / 2;
@@ -660,15 +723,15 @@ static void onpropertynotify(XEvent *e) {
 static void onunmapnotify(XEvent *e) {
     XUnmapEvent *ev = &e->xunmap;
     Client *c = wintoclient(ev->window);
-    if (!c) return;
+    if (!c) { applystruts(); arrangemons(); return; }
     if (c->ignore_unmap > 0) { c->ignore_unmap--; return; }
-    if (ev->send_event) {  }
     unmanage(c, 0);
 }
 static void ondestroynotify(XEvent *e) {
     XDestroyWindowEvent *ev = &e->xdestroywindow;
     Client *c = wintoclient(ev->window);
     if (c) unmanage(c, 1);
+    else { applystruts(); arrangemons(); }
 }
 static void onclientmessage(XEvent *e) {
     XClientMessageEvent *cme = &e->xclient;
@@ -776,23 +839,6 @@ static void onbuttonpress(XEvent *e) {
         XAllowEvents(dpy, ReplayPointer, CurrentTime);
     }
 }
-static void warp(Client *c) {
-    if (!c) return;
-    XWarpPointer(dpy, None, c->win, 0,0,0,0, c->w/2, c->h/2);
-}
-static Client *nextvisible(Monitor *m, Client *from, int dir) {
-    Client *c = NULL, *last = NULL, *prev = NULL;
-    if (dir > 0) {
-        for (c = from ? from->next : m->clients; c; c = c->next) if (isvisible(c, m)) return c;
-        for (c = m->clients; c && c != from; c = c->next) if (isvisible(c, m)) return c;
-    } else {
-        for (c = m->clients; c && c != from; c = c->next) if (isvisible(c, m)) prev = c;
-        if (prev) return prev;
-        for (c = m->clients; c; c = c->next) if (isvisible(c, m)) last = c;
-        return last != from ? last : NULL;
-    }
-    return NULL;
-}
 static Client *dirclient(Monitor *m, Client *cur, int dir) {
     int cx = cur->x + cur->w/2;
     int cy = cur->y + cur->h/2;
@@ -810,21 +856,25 @@ static Client *dirclient(Monitor *m, Client *cur, int dir) {
         if (dir == 2) ok = dy < 0 && (abs(dy) >= abs(dx) / 2);
         if (dir == 3) ok = dy > 0 && (abs(dy) >= abs(dx) / 2);
         if (!ok) continue;
-        long dist = (long)dx*dx + (long)dy*dy;
-        if (dist < bestd) { bestd = dist; best = c; }
-    }
-    if (!best) {
-        if (dir == 1 || dir == 3) best = nextvisible(m, cur, 1);
-        else best = nextvisible(m, cur, -1);
+        {
+            long dist;
+            if (dir == 0 || dir == 1) dist = (long)abs(dx) + (long)abs(dy) * 2;
+            else dist = (long)abs(dy) + (long)abs(dx) * 2;
+            if (dist < bestd) { bestd = dist; best = c; }
+        }
     }
     return best;
+}
+static void savepointer(void) {
+    int x, y, di; unsigned int du; Window dw;
+    if (XQueryPointer(dpy, root, &dw, &dw, &x, &y, &di, &di, &du)) { saved_px = x; saved_py = y; skip_enter = 1; }
 }
 static void focusdir(const Arg *a) {
     Monitor *m = &mons[selmon];
     Client *c = m->sel, *n;
     if (!c) { focus(NULL); return; }
     n = dirclient(m, c, a->i);
-    if (n) { focus(n); restack(m); warp(n); }
+    if (n) { savepointer(); focus(n); restack(m); }
 }
 static void movewindir(const Arg *a) {
     Monitor *m = &mons[selmon];
@@ -838,7 +888,7 @@ static void movewindir(const Arg *a) {
         if (a->i == 2) ny -= step;
         if (a->i == 3) ny += step;
         resizeclient(c, nx, ny, c->w, c->h);
-        warp(c);
+       
         return;
     }
     n = dirclient(m, c, a->i);
@@ -861,7 +911,7 @@ static void movewindir(const Arg *a) {
     }
     arrange(m);
     focus(c);
-    warp(c);
+   
 }
 static void resizewin(const Arg *a) {
     Monitor *m = &mons[selmon];
@@ -879,12 +929,12 @@ static void resizewin(const Arg *a) {
         if (nx + nw > m->wx + m->ww) nw = m->wx + m->ww - nx;
         if (ny + nh > m->wy + m->wh) nh = m->wy + m->wh - ny;
         resizeclient(c, nx, ny, nw, nh);
-        warp(c);
+       
     } else {
         if (a->i == 0) m->mfact = CLAMP(m->mfact - 0.02f, 0.1f, 0.9f);
         if (a->i == 1) m->mfact = CLAMP(m->mfact + 0.02f, 0.1f, 0.9f);
-        if (a->i == 2) m->mfact = CLAMP(m->mfact - 0.02f, 0.1f, 0.9f);
-        if (a->i == 3) m->mfact = CLAMP(m->mfact + 0.02f, 0.1f, 0.9f);
+        if (a->i == 2) c->cfact = CLAMP(c->cfact - 0.1f, 0.2f, 4.0f);
+        if (a->i == 3) c->cfact = CLAMP(c->cfact + 0.1f, 0.2f, 4.0f);
         arrange(m);
     }
 }
@@ -1028,7 +1078,6 @@ static void setup(void) {
     normcol = getcolor(col_norm);
     selcol = getcolor(col_sel);
     bgcol = getcolor(col_bg);
-    updategeom();
     netatom[NetSupported] = XInternAtom(dpy, "_NET_SUPPORTED", False);
     netatom[NetWMName] = XInternAtom(dpy, "_NET_WM_NAME", False);
     netatom[NetWMState] = XInternAtom(dpy, "_NET_WM_STATE", False);
@@ -1036,15 +1085,20 @@ static void setup(void) {
     netatom[NetActiveWindow] = XInternAtom(dpy, "_NET_ACTIVE_WINDOW", False);
     netatom[NetWMWindowType] = XInternAtom(dpy, "_NET_WM_WINDOW_TYPE", False);
     netatom[NetWMWindowTypeDialog] = XInternAtom(dpy, "_NET_WM_WINDOW_TYPE_DIALOG", False);
+    netatom[NetWMWindowTypeDock] = XInternAtom(dpy, "_NET_WM_WINDOW_TYPE_DOCK", False);
     netatom[NetClientList] = XInternAtom(dpy, "_NET_CLIENT_LIST", False);
     netatom[NetCurrentDesktop] = XInternAtom(dpy, "_NET_CURRENT_DESKTOP", False);
     netatom[NetNumberOfDesktops] = XInternAtom(dpy, "_NET_NUMBER_OF_DESKTOPS", False);
     netatom[NetSupportingWMCheck] = XInternAtom(dpy, "_NET_SUPPORTING_WM_CHECK", False);
+    netatom[NetWMStrut] = XInternAtom(dpy, "_NET_WM_STRUT", False);
+    netatom[NetWMStrutPartial] = XInternAtom(dpy, "_NET_WM_STRUT_PARTIAL", False);
+    netatom[NetWorkarea] = XInternAtom(dpy, "_NET_WORKAREA", False);
     netatom[NetWMCheck] = XInternAtom(dpy, "_NET_SUPPORTING_WM_CHECK", False);
     wmatom[WMProtocols] = XInternAtom(dpy, "WM_PROTOCOLS", False);
     wmatom[WMDelete] = XInternAtom(dpy, "WM_DELETE_WINDOW", False);
     wmatom[WMState] = XInternAtom(dpy, "WM_STATE", False);
     wmatom[WMTakeFocus] = XInternAtom(dpy, "WM_TAKE_FOCUS", False);
+    updategeom();
     cur_norm = XCreateFontCursor(dpy, XC_left_ptr);
     cur_move = XCreateFontCursor(dpy, XC_fleur);
     cur_resize = XCreateFontCursor(dpy, XC_sizing);
@@ -1069,10 +1123,10 @@ static void setup(void) {
     }
     {
         Atom supp[] = { netatom[NetSupported], netatom[NetWMName], netatom[NetWMState], netatom[NetWMStateFullscreen],
-                        netatom[NetActiveWindow], netatom[NetWMWindowType], netatom[NetWMWindowTypeDialog],
+                        netatom[NetActiveWindow], netatom[NetWMWindowType], netatom[NetWMWindowTypeDialog], netatom[NetWMWindowTypeDock],
                         netatom[NetClientList], netatom[NetCurrentDesktop], netatom[NetNumberOfDesktops],
-                        netatom[NetSupportingWMCheck] };
-        XChangeProperty(dpy, root, netatom[NetSupported], XA_ATOM, 32, PropModeReplace, (unsigned char *)supp, 11);
+                        netatom[NetSupportingWMCheck], netatom[NetWMStrut], netatom[NetWMStrutPartial], netatom[NetWorkarea] };
+        XChangeProperty(dpy, root, netatom[NetSupported], XA_ATOM, 32, PropModeReplace, (unsigned char *)supp, 14);
     }
     setdesktopnames();
     setcurrentdesktop();

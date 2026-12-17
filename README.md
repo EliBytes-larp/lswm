@@ -1,6 +1,6 @@
 # lswm
 
-A lightweight,simple X11 tiling/floating window manager written in C.
+Minimal X11 tiling/floating window manager (C, Xlib + Xinerama).
 
 ## Dependencies
 
@@ -15,7 +15,7 @@ A lightweight,simple X11 tiling/floating window manager written in C.
 git clone https://github.com/EliBytes-larp/lswm.git
 cd lswm
 make
-sudo make clean install
+sudo make install
 ```
 
 ## Keybinds
@@ -40,8 +40,4 @@ Mouse: `Mod+Left` drag move, `Mod+Right` drag resize.
 
 ## Config
 
-Edit `config.h`, then rebuild with `sudo make clean install`.
-
-## Mirror :
-
->https://codeberg.org/EliBytes/lswm
+Edit `config.h`, then rebuild with `make`.
