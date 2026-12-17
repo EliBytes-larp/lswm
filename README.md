@@ -1,6 +1,6 @@
 # lswm
 
-Minimal X11 tiling/floating window manager (C, Xlib + Xinerama).
+A lightweight,simple X11 tiling/floating window manager written in C.
 
 ## Dependencies
 
