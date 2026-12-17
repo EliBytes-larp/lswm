@@ -41,3 +41,7 @@ Mouse: `Mod+Left` drag move, `Mod+Right` drag resize.
 ## Config
 
 Edit `config.h`, then rebuild with `sudo make clean install`.
+
+## Mirror :
+
+>https://codeberg.org/EliBytes/lswm
