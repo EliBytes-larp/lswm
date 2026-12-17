@@ -1,6 +1,6 @@
 # lswm
 
-Minimal X11 tiling/floating window manager (C, Xlib + Xinerama).
+Minimal X11 tiling/floating window manager Not a dwm fork.its independent!
 
 ## Dependencies
 
