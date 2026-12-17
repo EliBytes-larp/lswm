@@ -1,6 +1,6 @@
 # lswm
 
-Minimal X11 tiling/floating window manager Not a dwm fork.its independent!
+A Minimal X11 tiling/floating window manager written in C, IT IS `NOT` a dwm fork.its independent!
 
 ## Dependencies
 
