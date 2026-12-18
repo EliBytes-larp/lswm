@@ -340,9 +340,21 @@ static void updatetitle(Client *c) {
     if (!c->name[0]) strncpy(c->name, "lswm", sizeof(c->name) - 1);
 }
 static void getstatus(char *buf, size_t sz) {
+    XTextProperty tp;
     char tmp[256] = "", ram[16] = "";
     const char *p;
     char *o;
+    buf[0] = '\0';
+    if (XGetWMName(dpy, root, &tp) && tp.value) {
+        if (tp.encoding == XA_STRING && tp.nitems > 0) {
+            size_t n = (size_t)tp.nitems;
+            if (n > sz - 1) n = sz - 1;
+            memcpy(buf, tp.value, n);
+            buf[n] = '\0';
+        }
+        XFree(tp.value);
+        if (buf[0]) return;
+    }
     if (strstr(statusfmt, "%ram")) {
         FILE *f = fopen("/proc/meminfo", "r");
         long tot = 0, av = 0;
@@ -358,7 +370,7 @@ static void getstatus(char *buf, size_t sz) {
     }
     p = statusfmt; o = tmp;
     while (*p && (size_t)(o - tmp) < sizeof(tmp) - 16) {
-        if (!strncmp(p, "%ram", 4)) { strcpy(o, ram); o += strlen(ram); p += 4; }
+        if (!strncmp(p, "%ram", 4)) { size_t rl = strlen(ram); memcpy(o, ram, rl); o += rl; p += 4; }
         else *o++ = *p++;
     }
     *o = '\0';
@@ -436,8 +448,8 @@ static void drawbars(void) {
     char sig[1024] = "";
     if (!xfont) return;
     getstatus(st, sizeof(st));
-    strcat(sig, st);
-    strcat(sig, "|");
+    strncat(sig, st, sizeof(sig) - strlen(sig) - 1);
+    strncat(sig, "|", sizeof(sig) - strlen(sig) - 1);
     for (int i = 0; i < nmons; i++) {
         Monitor *m = &mons[i];
         Client *c = (m->sel && m->sel->mon == i) ? m->sel : NULL;
@@ -750,7 +762,8 @@ static void onpropertynotify(XEvent *e) {
     XPropertyEvent *ev = &e->xproperty;
     Client *c = wintoclient(ev->window);
     if (!c) {
-        if (ev->atom == net[NetWMStrut]) { applystruts(); arrangemons(); }
+        if (ev->window == root && ev->atom == XA_WM_NAME) drawbars();
+        else if (ev->atom == net[NetWMStrut]) { applystruts(); arrangemons(); }
         return;
     }
     if (ev->atom == XA_WM_NAME || ev->atom == net[NetWMName]) { updatetitle(c); drawbars(); }
