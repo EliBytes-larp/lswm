@@ -6,7 +6,6 @@
 #include <X11/keysym.h>
 #include <X11/extensions/Xinerama.h>
 #include <X11/Xft/Xft.h>
-#include <fontconfig/fontconfig.h>
 #include <poll.h>
 #include <signal.h>
 #include <stdint.h>
@@ -255,13 +254,15 @@ static void setcurrentdesktop(void) {
     setlong(root, net[NetCurrentDesktop], XA_CARDINAL, mons[selmon].tag);
 }
 static void updateclientlist(void) {
-    int n = 0;
+    int n = 0, total;
     for (int i = 0; i < nmons; i++)
         for (Client *c = mons[i].clients; c; c = c->next) n++;
-    Window *wins = ecalloc((size_t)(n > 0 ? n : 1), sizeof(Window));
+    total = n;
+    Window *wins = ecalloc((size_t)(total > 0 ? total : 1), sizeof(Window));
     n = 0;
     for (int i = 0; i < nmons; i++)
-        for (Client *c = mons[i].clients; c; c = c->next) wins[n++] = c->win;
+        for (Client *c = mons[i].clients; c; c = c->next)
+            if (n < total) wins[n++] = c->win;
     setprop(root, net[NetClientList], XA_WINDOW, (unsigned char *)wins, n);
     free(wins);
 }
@@ -344,8 +345,7 @@ static void showhide(Monitor *m) {
         if (!visible(c, m)) {
             XMoveWindow(dpy, c->win, -10000, -10000);
         } else if (c->isfullscreen) {
-            XMoveResizeWindow(dpy, c->win, m->x, m->y,
-                              (unsigned int)m->w, (unsigned int)m->h);
+            resizeclient(c, m->x, m->y, m->w, m->h);
             XRaiseWindow(dpy, c->win);
         } else {
             XMoveWindow(dpy, c->win, c->x, c->y);
@@ -374,11 +374,11 @@ static int textw(const char *s) {
     XftTextExtentsUtf8(dpy, xfont, (const XftChar8 *)s, (int)strlen(s), &e);
     return (int)e.xOff;
 }
-static void drawtext(XftDraw *d, XftColor *fg, int x, int y, const char *s) {
-    XftDrawStringUtf8(d, fg, xfont, x, y, (const XftChar8 *)s, (int)strlen(s));
+static void drawtext(XftDraw *dr, XftColor *fg, int x, int y, const char *s) {
+    XftDrawStringUtf8(dr, fg, xfont, x, y, (const XftChar8 *)s, (int)strlen(s));
 }
-static void fillrect(XftDraw *d, XftColor *c, int x, int y, int w, int h) {
-    if (w > 0 && h > 0) XftDrawRect(d, c, x, y, (unsigned int)w, (unsigned int)h);
+static void fillrect(XftDraw *dr, XftColor *c, int x, int y, int w, int h) {
+    if (w > 0 && h > 0) XftDrawRect(dr, c, x, y, (unsigned int)w, (unsigned int)h);
 }
 static void updatetitle(Client *c) {
     char **list = NULL;
@@ -437,6 +437,7 @@ static void getstatus(char *buf, size_t sz) {
             while (fgets(line, sizeof(line), f)) {
                 sscanf(line, "MemTotal: %ld", &tot);
                 sscanf(line, "MemAvailable: %ld", &av);
+                if (tot && av) break;
             }
             fclose(f);
         }
@@ -455,19 +456,16 @@ static void getstatus(char *buf, size_t sz) {
     }
 }
 static void drawbar(Monitor *m, const char *status) {
+    Window win = m->barwin;
     XftDraw *dr;
-    Pixmap pm;
-    GC gc;
     int W, H, x = 0, base;
     Client *c;
-    if (!xfont || !m->barwin) return;
+    if (!xfont || !win) return;
     W = m->w; H = bar_h;
     if (W <= 0 || H <= 0) return;
-    pm = XCreatePixmap(dpy, m->barwin, (unsigned int)W, (unsigned int)H,
-                       DefaultDepth(dpy, screen));
-    dr = XftDrawCreate(dpy, pm, DefaultVisual(dpy, screen),
+    dr = XftDrawCreate(dpy, win, DefaultVisual(dpy, screen),
                        DefaultColormap(dpy, screen));
-    if (!dr) { XFreePixmap(dpy, pm); return; }
+    if (!dr) return;
     base = (int)barpad + xfont->ascent;
     fillrect(dr, &barbg_c, 0, 0, W, H);
     for (int i = 0; i < 9; i++) {
@@ -511,10 +509,6 @@ static void drawbar(Monitor *m, const char *status) {
         fillrect(dr, &selbg_c, 0, bartop ? H - bl : 0, W, bl);
     }
     XftDrawDestroy(dr);
-    gc = XCreateGC(dpy, m->barwin, 0, NULL);
-    XCopyArea(dpy, pm, m->barwin, gc, 0, 0, (unsigned int)W, (unsigned int)H, 0, 0);
-    XFreeGC(dpy, gc);
-    XFreePixmap(dpy, pm);
 }
 static void drawbars(void) {
     char st[128];
@@ -593,12 +587,10 @@ static void applystruts(void) {
         s = (long *)p;
         for (int mi = 0; mi < nmons; mi++) {
             Monitor *m = &mons[mi];
-            if (s[0] > 0 && (int)s[0] - m->x > L[mi]) L[mi] = (int)s[0] - m->x;
-            if (s[1] > 0 && (m->x + m->w) - (sw - (int)s[1]) > R[mi])
-                R[mi] = (m->x + m->w) - (sw - (int)s[1]);
-            if (s[2] > 0 && (int)s[2] - m->y > T[mi]) T[mi] = (int)s[2] - m->y;
-            if (s[3] > 0 && (m->y + m->h) - (sh - (int)s[3]) > B[mi])
-                B[mi] = (m->y + m->h) - (sh - (int)s[3]);
+            if (s[0] > 0 && m->x == 0 && (int)s[0] > L[mi]) L[mi] = (int)s[0];
+            if (s[1] > 0 && m->x + m->w == sw && (int)s[1] > R[mi]) R[mi] = (int)s[1];
+            if (s[2] > 0 && m->y == 0 && (int)s[2] > T[mi]) T[mi] = (int)s[2];
+            if (s[3] > 0 && m->y + m->h == sh && (int)s[3] > B[mi]) B[mi] = (int)s[3];
         }
         XFree(p);
     }
@@ -639,8 +631,14 @@ static void updategeom(void) {
                     nm[j].w == info[i].width && nm[j].h == info[i].height) dup = 1;
             if (dup) continue;
             Monitor *m = &nm[cnt];
-            m->x = m->wx = info[i].x_org; m->y = m->wy = info[i].y_org;
-            m->w = m->ww = info[i].width;  m->h = m->wh = info[i].height;
+            m->x = info[i].x_org; m->y = info[i].y_org;
+            m->w = info[i].width;  m->h = info[i].height;
+            if (m->x < 0) { m->w += m->x; m->x = 0; }
+            if (m->y < 0) { m->h += m->y; m->y = 0; }
+            if (m->x + m->w > sw) m->w = sw - m->x;
+            if (m->y + m->h > sh) m->h = sh - m->y;
+            if (m->w <= 0 || m->h <= 0) continue;
+            m->wx = m->x; m->wy = m->y; m->ww = m->w; m->wh = m->h;
             m->tag   = (old && cnt < oldn) ? old[cnt].tag : 0;
             m->mfact = (old && cnt < oldn) ? old[cnt].mfact : mfact;
             m->clients = (old && cnt < oldn) ? old[cnt].clients : NULL;
@@ -745,6 +743,7 @@ static void manage(Window w, XWindowAttributes *wa) {
             if (c->isfullscreen) c->isfloating = 1;
         }
     }
+    m = &mons[c->mon];
     updatetitle(c);
     if (c->w < 10) c->w = 400;
     if (c->h < 10) c->h = 300;
@@ -783,6 +782,7 @@ static void manage(Window w, XWindowAttributes *wa) {
                         CLAMP(m->wy + (m->wh - ch - bw2) / 2, m->wy, m->wy + m->wh - bw2 - ch), cw, ch);
         XRaiseWindow(dpy, w);
     }
+    if (!visible(c, &mons[c->mon])) XMoveWindow(dpy, w, -10000, -10000);
     updateclientlist();
     if (!scanning) { arrange(&mons[c->mon]); focus(c); }
 }
@@ -959,7 +959,9 @@ static void onbuttonpress(XEvent *e) {
     if (!wintoclient(cw)) return;
     int nm = wintomon();
     if (nm != c->mon) {
+        int om = c->mon;
         detach(c);
+        if (mons[om].sel == c) mons[om].sel = NULL;
         c->mon = nm; c->tags = 1 << mons[nm].tag;
         attach(c); selmon = nm;
         saveclientstate(c);
@@ -1185,8 +1187,8 @@ static void setup(void) {
     utf8atom = XInternAtom(dpy, "UTF8_STRING", False);
     defcurs = XCreateFontCursor(dpy, XC_left_ptr);
     XDefineCursor(dpy, root, defcurs);
-    xfont = XftFontOpenName(dpy, screen, font);
-    if (!xfont) xfont = XftFontOpenName(dpy, screen, "monospace:size=10");
+    xfont = font[0] ? XftFontOpenName(dpy, screen, font) : NULL;
+    if (!xfont) xfont = XftFontOpenName(dpy, screen, "monospace");
     if (!xfont) xfont = XftFontOpenName(dpy, screen, "fixed");
     if (xfont) {
         bar_h = xfont->ascent + xfont->descent + 2 * (int)barpad;
@@ -1224,7 +1226,6 @@ static void cleanup(void) {
     XUngrabKey(dpy, AnyKey, AnyModifier, root);
     if (defcurs) XFreeCursor(dpy, defcurs);
     if (xfont) XftFontClose(dpy, xfont);
-    FcFini();
     if (wmcheckwin) XDestroyWindow(dpy, wmcheckwin);
     XSetInputFocus(dpy, PointerRoot, RevertToPointerRoot, CurrentTime);
     XDeleteProperty(dpy, root, net[NetActiveWindow]);

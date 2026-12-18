@@ -77,7 +77,7 @@ Mouse: `Mod+Left` drag move, `Mod+Right` drag resize.
 Edit `config.h`, run `sudo make` (compiles + installs), then press
 `Mod+R`. Plain `make` only compiles `./lswm` without installing.
 
-Bar: set `font`, `tagicons[]`, `icon_tile`/`icon_float`, `statusfmt`
+Bar: set `font` (fontconfig name, e.g. `"monospace:size=10"`; falls back to the system monospace, then `fixed`), `tagicons[]`, `icon_tile`/`icon_float`, `statusfmt`
 (strftime time codes; `%ram` = RAM used %), `bartop` (1 = top,
 0 = bottom), and `barborder` (border line thickness in px)
 in `config.h`. Colors are just `col_bg`, `col_fg`,

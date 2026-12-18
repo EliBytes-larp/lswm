@@ -4,7 +4,6 @@
 #include <X11/keysym.h>
 #include <X11/XF86keysym.h>
 
-// appearance
 static const unsigned int borderpx = 1;
 static const unsigned int gappih   = 4;
 static const unsigned int gappoh   = 8;
@@ -14,17 +13,15 @@ static const char col_fg[]         = "#d8dee9";
 static const char col_norm[]       = "#3b4252";
 static const char col_sel[]        = "#88c0d0";
 
-// bar
 static const char font[]              = "monospace:size=10";
-static const int bartop               = 1;    // 1 = top, 0 = bottom
+static const int bartop               = 1;
 static const unsigned int barpad      = 2;
 static const unsigned int barborder   = 1;
-static const char statusfmt[]         = "lswm"; // fallback; xsetroot -name overrides
+static const char statusfmt[]         = "lswm";
 static const char icon_tile[]         = "[=]";
 static const char icon_float[]        = "[~]";
 static const char *tagicons[]         = { "1", "2", "3", "4", "5", "6", "7", "8", "9" };
 
-// commands
 static const char *termcmd[] = { "xterm", NULL };
 static const char *menucmd[] = { "dmenu_run", NULL};
 
@@ -34,7 +31,6 @@ static const char *volmute[] = { "sh", "-c", "pactl set-sink-mute @DEFAULT_SINK@
 static const char *brup[]    = { "sh", "-c", "brightnessctl set +5%", NULL };
 static const char *brdown[]  = { "sh", "-c", "brightnessctl set 5%-", NULL };
 
-// keybinds
 #define MOD Mod4Mask
 static const Key keys[] = {
     { MOD,              XK_Return, spawncmd,         {.v = termcmd} },
