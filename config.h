@@ -23,6 +23,7 @@ static const unsigned int barborder   = 1;
 static const char statusfmt[]         = "lswm";
 static const char icon_tile[]         = "[=]";
 static const char icon_float[]        = "[~]";
+static const char icon_fullscreen[]   = "[#]";
 static const char *tagicons[]         = { "1", "2", "3", "4", "5", "6", "7", "8", "9" };
 
 // commands

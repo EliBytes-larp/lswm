@@ -83,7 +83,8 @@ Bar: set `font`, `tagicons[]`, `icon_tile`/`icon_float`, `statusfmt`
 in `config.h`. Colors are just `col_bg`, `col_fg`,
 `col_norm`, `col_sel` — bar, borders, active tag, mode box, and the
 occupied-workspace indicators above the tags all draw from them.
-`Mod+B` toggles the bar.
+The bar hides while a fullscreen window is shown on its monitor;
+`Mod+B` toggles it manually.
 
 ## Mirror :
 

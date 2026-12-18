@@ -84,6 +84,7 @@ static XftFont *xfont;
 static int bar_h;
 static int showbar = 1;
 static char lastsig[1024];
+static int skip_enter, saved_px = -1, saved_py = -1;
 static XftColor barbg_c, barfg_c, selbg_c;
 static char **gargv;
 
@@ -397,8 +398,8 @@ static void drawbar(Monitor *m, const char *status) {
     }
     c = (m->sel && m->sel->mon == (int)(m - mons)) ? m->sel : NULL;
     {
-        int fl = c ? c->isfloating : 0;
-        const char *mi = fl ? icon_float : icon_tile;
+        const char *mi = !c ? icon_tile : c->isfullscreen ? icon_fullscreen
+                         : c->isfloating ? icon_float : icon_tile;
         int mw = textw(mi) + 2 * (int)barpad;
         fillrect(dr, &selbg_c, x, 0, mw, H);
         drawtext(dr, &barbg_c, x + (int)barpad, base, mi);
@@ -433,24 +434,40 @@ static void drawbar(Monitor *m, const char *status) {
 static void drawbars(void) {
     char st[128];
     char sig[1024] = "";
-    if (!xfont || !showbar) return;
+    if (!xfont) return;
     getstatus(st, sizeof(st));
     strcat(sig, st);
     strcat(sig, "|");
     for (int i = 0; i < nmons; i++) {
         Monitor *m = &mons[i];
         Client *c = (m->sel && m->sel->mon == i) ? m->sel : NULL;
-        int occ = 0;
+        int occ = 0, vfs = 0;
         char chunk[160];
-        for (Client *cl = m->clients; cl; cl = cl->next) occ |= cl->tags;
-        snprintf(chunk, sizeof(chunk), "%d,%d,%d,%s|", m->tag, occ,
-                 c ? c->isfloating : 0, c ? c->name : "");
+        for (Client *cl = m->clients; cl; cl = cl->next) {
+            occ |= cl->tags;
+            if (cl->isfullscreen && visible(cl, m)) vfs = 1;
+        }
+        snprintf(chunk, sizeof(chunk), "%d,%d,%d,%d,%d,%s|", m->tag, occ,
+                 c ? c->isfloating : 0, c ? c->isfullscreen : 0, vfs, c ? c->name : "");
         strncat(sig, chunk, sizeof(sig) - strlen(sig) - 1);
     }
     if (!strcmp(sig, lastsig)) return;
     strncpy(lastsig, sig, sizeof(lastsig) - 1);
     lastsig[sizeof(lastsig) - 1] = '\0';
-    for (int i = 0; i < nmons; i++) drawbar(&mons[i], st);
+    for (int i = 0; i < nmons; i++) {
+        Monitor *m = &mons[i];
+        Client *cl;
+        int vfs = 0;
+        if (!m->barwin) continue;
+        for (cl = m->clients; cl; cl = cl->next)
+            if (cl->isfullscreen && visible(cl, m)) vfs = 1;
+        if (vfs || !showbar) XUnmapWindow(dpy, m->barwin);
+        else {
+            XMapWindow(dpy, m->barwin);
+            XRaiseWindow(dpy, m->barwin);
+            drawbar(m, st);
+        }
+    }
 }
 static void createbars(void) {
     if (!xfont) return;
@@ -600,6 +617,7 @@ static void setfullscreen(Client *c, int fs) {
         resizeclient(c, c->oldx, c->oldy, c->oldw, c->oldh);
     }
     sendconfigure(c);
+    drawbars();
 }
 static int isfixed(Window w) {
     XSizeHints h; long m;
@@ -646,11 +664,14 @@ static void manage(Window w, XWindowAttributes *wa) {
         setlong(w, net[NetWMState], XA_ATOM, (long)net[NetWMStateFullscreen]);
     } else if (c->isfloating) {
         int bw2 = 2 * (int)borderpx;
-        if (c->w > m->ww - bw2) c->w = m->ww - bw2;
-        if (c->h > m->wh - bw2) c->h = m->wh - bw2;
-        c->x = CLAMP(m->wx + (m->ww - c->w - bw2) / 2, m->wx, m->wx + m->ww - bw2 - c->w);
-        c->y = CLAMP(m->wy + (m->wh - c->h - bw2) / 2, m->wy, m->wy + m->wh - bw2 - c->h);
-        resizeclient(c, c->x, c->y, c->w, c->h);
+        int cw = c->w, ch = c->h;
+        if (cw > m->ww - bw2) cw = m->ww - bw2;
+        if (ch > m->wh - bw2) ch = m->wh - bw2;
+        applysizehints(c, &cw, &ch);
+        if (cw > m->ww - bw2) cw = m->ww - bw2;
+        if (ch > m->wh - bw2) ch = m->wh - bw2;
+        resizeclient(c, CLAMP(m->wx + (m->ww - cw - bw2) / 2, m->wx, m->wx + m->ww - bw2 - cw),
+                        CLAMP(m->wy + (m->wh - ch - bw2) / 2, m->wy, m->wy + m->wh - bw2 - ch), cw, ch);
         XRaiseWindow(dpy, w);
     }
     updateclientlist();
@@ -684,11 +705,12 @@ static void onconfigurerequest(XEvent *e) {
         if (c->isfullscreen) {
             resizeclient(c, c->x, c->y, c->w, c->h);
         } else if (c->isfloating) {
-            if (ev->value_mask & CWX) c->x = ev->x;
-            if (ev->value_mask & CWY) c->y = ev->y;
-            if (ev->value_mask & CWWidth) c->w = ev->width;
-            if (ev->value_mask & CWHeight) c->h = ev->height;
-            resizeclient(c, c->x, c->y, c->w, c->h);
+            int nx = c->x, ny = c->y, nw = c->w, nh = c->h;
+            if (ev->value_mask & CWX) nx = ev->x;
+            if (ev->value_mask & CWY) ny = ev->y;
+            if (ev->value_mask & CWWidth) nw = ev->width;
+            if (ev->value_mask & CWHeight) nh = ev->height;
+            resizeclient(c, nx, ny, nw, nh);
         } else sendconfigure(c);
     } else {
         XWindowChanges wc;
@@ -714,6 +736,13 @@ static void onenternotify(XEvent *e) {
     XCrossingEvent *ev = &e->xcrossing;
     if ((ev->mode != NotifyNormal || ev->detail == NotifyInferior) &&
         ev->window != root) return;
+    if (skip_enter) {
+        int x, y, di; unsigned int du; Window dw;
+        if (XQueryPointer(dpy, root, &dw, &dw, &x, &y, &di, &di, &du)) {
+            if (x == saved_px && y == saved_py) return;
+            skip_enter = 0;
+        }
+    }
     Client *c = wintoclient(ev->window);
     if (c) { selmon = c->mon; focus(c); }
 }
@@ -728,10 +757,16 @@ static void onpropertynotify(XEvent *e) {
     if (ev->atom == net[NetWMWindowType] && !c->isfloating &&
         prophas(c->win, net[NetWMWindowType], net[NetWMWindowTypeDialog])) {
         Monitor *m = cmon(c);
+        int bw2 = 2 * (int)borderpx;
+        int cw = c->w, ch = c->h;
+        applysizehints(c, &cw, &ch);
+        if (cw > m->ww - bw2) cw = m->ww - bw2;
+        if (ch > m->wh - bw2) ch = m->wh - bw2;
         c->isfloating = 1;
-        resizeclient(c, m->wx + (m->ww - c->w) / 2,
-                        m->wy + (m->wh - c->h) / 2, c->w, c->h);
+        resizeclient(c, m->wx + (m->ww - cw - bw2) / 2,
+                        m->wy + (m->wh - ch - bw2) / 2, cw, ch);
         arrange(m);
+        drawbars();
     }
 }
 static void onunmapnotify(XEvent *e) {
@@ -786,7 +821,7 @@ static void onbuttonpress(XEvent *e) {
     }
     if (c->isfullscreen) return;
     Monitor *m = cmon(c);
-    if (!c->isfloating) { c->isfloating = 1; arrange(m); }
+    if (!c->isfloating) { c->isfloating = 1; arrange(m); drawbars(); }
     XRaiseWindow(dpy, c->win);
     Window cw = c->win;
     int ox = c->x, oy = c->y, ow = c->w, oh = c->h;
@@ -834,6 +869,10 @@ static void handle(XEvent *e) {
     case ButtonPress: onbuttonpress(e); break;
     case FocusIn: onfocusin(e); break;
     case Expose: onexpose(e); break;
+    case MappingNotify:
+        XRefreshKeyboardMapping(&e->xmapping);
+        grabkeys();
+        break;
     default: break;
     }
 }
@@ -866,6 +905,12 @@ static void movewindir(const Arg *a) {
     Monitor *m = &mons[selmon];
     Client *c = m->sel;
     if (!c || c->isfullscreen) return;
+    {
+        int x, y, di; unsigned int du; Window dw;
+        if (XQueryPointer(dpy, root, &dw, &dw, &x, &y, &di, &di, &du)) {
+            saved_px = x; saved_py = y; skip_enter = 1;
+        }
+    }
     if (c->isfloating) {
         int nx = c->x, ny = c->y;
         if (a->i == 0) nx -= 32;
@@ -916,14 +961,17 @@ static void togglefloating(const Arg *a) {
     c->isfloating = !c->isfloating;
     if (c->isfloating) {
         int bw2 = 2 * (int)borderpx;
-        c->w = MAX(m->ww * 2 / 3, 200);
-        c->h = MAX(m->wh * 2 / 3, 150);
-        c->x = m->wx + (m->ww - c->w - bw2) / 2;
-        c->y = m->wy + (m->wh - c->h - bw2) / 2;
-        resizeclient(c, c->x, c->y, c->w, c->h);
+        int w = MAX(m->ww * 2 / 3, 200);
+        int h = MAX(m->wh * 2 / 3, 150);
+        applysizehints(c, &w, &h);
+        if (w > m->ww - bw2) w = m->ww - bw2;
+        if (h > m->wh - bw2) h = m->wh - bw2;
+        resizeclient(c, m->wx + (m->ww - w - bw2) / 2,
+                        m->wy + (m->wh - h - bw2) / 2, w, h);
         XRaiseWindow(dpy, c->win);
     }
     arrange(m);
+    drawbars();
 }
 static void spawncmd(const Arg *a) {
     if (!a || !a->v) return;
@@ -1038,8 +1086,6 @@ static void setup(void) {
                     PointerMotionMask|EnterWindowMask|LeaveWindowMask|
                     StructureNotifyMask|PropertyChangeMask;
     XChangeWindowAttributes(dpy, root, CWEventMask|CWCursor, &wa);
-    XSetWindowBackground(dpy, root, getcolor(col_bg));
-    XClearWindow(dpy, root);
     wmcheckwin = XCreateSimpleWindow(dpy, root, 0, 0, 1, 1, 0, 0, 0);
     setlong(wmcheckwin, net[NetSupportingWMCheck], XA_WINDOW, (long)wmcheckwin);
     XChangeProperty(dpy, wmcheckwin, net[NetWMName], utf8atom, 8,
@@ -1077,9 +1123,11 @@ static void run(void) {
     while (running) {
         drawbars();
         XFlush(dpy);
-        struct pollfd pfd = { ConnectionNumber(dpy), POLLIN, 0 };
-        if (poll(&pfd, 1, (int)(barinterval ? barinterval : 1) * 1000) > 0)
-            while (running && XPending(dpy)) { XNextEvent(dpy, &ev); handle(&ev); }
+        if (!XPending(dpy)) {
+            struct pollfd pfd = { ConnectionNumber(dpy), POLLIN, 0 };
+            poll(&pfd, 1, (int)(barinterval ? barinterval : 1) * 1000);
+        }
+        while (running && XPending(dpy)) { XNextEvent(dpy, &ev); handle(&ev); }
     }
 }
 int main(int argc, char **argv) {
