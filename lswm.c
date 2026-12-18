@@ -5,7 +5,10 @@
 #include <X11/cursorfont.h>
 #include <X11/keysym.h>
 #include <X11/extensions/Xinerama.h>
+#include <X11/Xft/Xft.h>
+#include <poll.h>
 #include <signal.h>
+#include <time.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -18,17 +21,18 @@
 #define CLAMP(v,lo,hi) MIN(MAX((v),(lo)),(hi))
 #define ABS(x) ((x) < 0 ? -(x) : (x))
 
-enum { NetSupported, NetWMState, NetWMStateFullscreen, NetActiveWindow,
+enum { NetSupported, NetWMName, NetWMState, NetWMStateFullscreen, NetActiveWindow,
        NetWMWindowType, NetWMWindowTypeDialog, NetWMWindowTypeDock,
        NetClientList, NetCurrentDesktop, NetNumberOfDesktops,
-       NetWMStrut, NetWorkarea, NetLast };
+       NetWMStrut, NetWorkarea, NetSupportingWMCheck, NetLast };
 enum { WMProtocols, WMDelete, WMState, WMTakeFocus, WMLast };
 
 static const char *netnames[NetLast] = {
-    "_NET_SUPPORTED", "_NET_WM_STATE", "_NET_WM_STATE_FULLSCREEN",
+    "_NET_SUPPORTED", "_NET_WM_NAME", "_NET_WM_STATE", "_NET_WM_STATE_FULLSCREEN",
     "_NET_ACTIVE_WINDOW", "_NET_WM_WINDOW_TYPE", "_NET_WM_WINDOW_TYPE_DIALOG",
     "_NET_WM_WINDOW_TYPE_DOCK", "_NET_CLIENT_LIST", "_NET_CURRENT_DESKTOP",
-    "_NET_NUMBER_OF_DESKTOPS", "_NET_WM_STRUT", "_NET_WORKAREA"
+    "_NET_NUMBER_OF_DESKTOPS", "_NET_WM_STRUT", "_NET_WORKAREA",
+    "_NET_SUPPORTING_WM_CHECK"
 };
 static const char *wmnames[WMLast] = {
     "WM_PROTOCOLS", "WM_DELETE_WINDOW", "WM_STATE", "WM_TAKE_FOCUS"
@@ -41,14 +45,16 @@ struct Client {
     int tags, mon, ignore_unmap;
     int isfloating, isfullscreen, oldfloating;
     Window win;
+    char name[128];
     Client *next;
 };
 typedef struct {
-    int x, y, w, h;       /* full geometry */
-    int wx, wy, ww, wh;   /* work area (after struts) */
+    int x, y, w, h;
+    int wx, wy, ww, wh;
     int tag;
     float mfact;
     Client *clients, *sel;
+    Window barwin;
 } Monitor;
 typedef struct {
     unsigned int mod;
@@ -60,19 +66,25 @@ typedef struct {
 static void spawncmd(const Arg *), killclient(const Arg *), quitwm(const Arg *),
             reloadwm(const Arg *), focusdir(const Arg *), movewindir(const Arg *),
             resizewin(const Arg *), togglefloating(const Arg *),
-            togglefullscreen(const Arg *), focusmon(const Arg *),
+            togglefullscreen(const Arg *), togglebar(const Arg *), focusmon(const Arg *),
             tagmon(const Arg *), view(const Arg *), tag(const Arg *);
 
 #include "config.h"
 
 static Display *dpy;
-static Window root;
+static Window root, wmcheckwin;
 static int screen, sw, sh, running = 1, reloading, scanning;
 static int nmons, selmon;
 static Atom net[NetLast], wm[WMLast];
 static Monitor *mons;
 static Cursor curs;
 static unsigned long normcol, selcol;
+static Atom utf8atom;
+static XftFont *xfont;
+static int bar_h;
+static int showbar = 1;
+static char lastsig[1024];
+static XftColor barbg_c, barfg_c, selbg_c;
 static char **gargv;
 
 static void die(const char *s) { fprintf(stderr, "lswm: %s\n", s); exit(1); }
@@ -179,6 +191,7 @@ static void updateclientlist(void) {
     setprop(root, net[NetClientList], XA_WINDOW, (unsigned char *)wins, n);
     free(wins);
 }
+static void drawbars(void);
 static void focus(Client *c) {
     Monitor *m = &mons[selmon];
     if (c && !visible(c, m)) c = NULL;
@@ -197,6 +210,7 @@ static void focus(Client *c) {
         XDeleteProperty(dpy, root, net[NetActiveWindow]);
     }
     setcurrentdesktop();
+    drawbars();
 }
 static void resizeclient(Client *c, int x, int y, int w, int h) {
     Monitor *m = cmon(c);
@@ -230,9 +244,9 @@ static void tile(Monitor *m) {
         if (visible(c, m) && !c->isfloating && !c->isfullscreen) n++;
     if (!n) return;
     mw = n > 1 ? (int)(m->ww * m->mfact) : m->ww;
-    sy = m->wy + oh;               /* stack slot cursor (incl. borders) */
-    avail = m->wh - 2 * oh;        /* remaining slot space incl. inner gaps */
-    rem = (int)n - 1;              /* stack slots remaining */
+    sy = m->wy + oh;
+    avail = m->wh - 2 * oh;
+    rem = (int)n - 1;
     for (Client *c = m->clients; c; c = c->next) {
         if (!visible(c, m) || c->isfloating || c->isfullscreen) continue;
         if (i == 0) {
@@ -259,8 +273,6 @@ static void showhide(Monitor *m) {
                               (unsigned int)m->w, (unsigned int)m->h);
             XRaiseWindow(dpy, c->win);
         } else {
-            /* unconditional: internal geom may be unchanged while the
-               physical window sits offscreen from a previous hide */
             XMoveWindow(dpy, c->win, c->x, c->y);
             if (c->isfloating) resizeclient(c, c->x, c->y, c->w, c->h);
         }
@@ -274,6 +286,189 @@ static int wintomon(void) {
             if (x >= mons[i].wx && x < mons[i].wx + mons[i].ww &&
                 y >= mons[i].wy && y < mons[i].wy + mons[i].wh) return i;
     return selmon;
+}
+static void allocxft(XftColor *c, const char *name) {
+    memset(c, 0, sizeof(*c));
+    if (!XftColorAllocName(dpy, DefaultVisual(dpy, screen),
+                           DefaultColormap(dpy, screen), name, c))
+        XftColorAllocName(dpy, DefaultVisual(dpy, screen),
+                          DefaultColormap(dpy, screen), "#ffffff", c);
+}
+static int textw(const char *s) {
+    XGlyphInfo e;
+    XftTextExtentsUtf8(dpy, xfont, (const XftChar8 *)s, (int)strlen(s), &e);
+    return (int)e.xOff;
+}
+static void drawtext(XftDraw *d, XftColor *fg, int x, int y, const char *s) {
+    XftDrawStringUtf8(d, fg, xfont, x, y, (const XftChar8 *)s, (int)strlen(s));
+}
+static void fillrect(XftDraw *d, XftColor *c, int x, int y, int w, int h) {
+    if (w > 0 && h > 0) XftDrawRect(d, c, x, y, (unsigned int)w, (unsigned int)h);
+}
+static void updatetitle(Client *c) {
+    char **list = NULL;
+    XTextProperty tp;
+    int n = 0, got = 0;
+    c->name[0] = '\0';
+    if (XGetTextProperty(dpy, c->win, &tp, net[NetWMName]) && tp.value) {
+        if (tp.encoding == utf8atom || tp.encoding == XA_STRING) {
+            strncpy(c->name, (char *)tp.value, sizeof(c->name) - 1);
+            got = 1;
+        } else if (XmbTextPropertyToTextList(dpy, &tp, &list, &n) == Success && list && n > 0 && *list) {
+            strncpy(c->name, list[0], sizeof(c->name) - 1);
+            XFreeStringList(list);
+            got = 1;
+        }
+        XFree(tp.value);
+    }
+    if (!got && XGetWMName(dpy, c->win, &tp) && tp.value && tp.nitems > 0) {
+        if (tp.encoding == XA_STRING) {
+            strncpy(c->name, (char *)tp.value, sizeof(c->name) - 1);
+        } else if (XmbTextPropertyToTextList(dpy, &tp, &list, &n) == Success && list && n > 0 && *list) {
+            strncpy(c->name, list[0], sizeof(c->name) - 1);
+            XFreeStringList(list);
+        }
+        XFree(tp.value);
+    }
+    c->name[sizeof(c->name) - 1] = '\0';
+    if (strlen(c->name) == sizeof(c->name) - 1) {
+        size_t len = strlen(c->name);
+        while (len > 0 && ((unsigned char)c->name[len - 1] & 0xC0) == 0x80) len--;
+        c->name[len] = '\0';
+    }
+    if (!c->name[0]) strncpy(c->name, "lswm", sizeof(c->name) - 1);
+}
+static void getstatus(char *buf, size_t sz) {
+    char tmp[256] = "", ram[16] = "";
+    const char *p;
+    char *o;
+    if (strstr(statusfmt, "%ram")) {
+        FILE *f = fopen("/proc/meminfo", "r");
+        long tot = 0, av = 0;
+        char line[64];
+        if (f) {
+            while (fgets(line, sizeof(line), f)) {
+                sscanf(line, "MemTotal: %ld", &tot);
+                sscanf(line, "MemAvailable: %ld", &av);
+            }
+            fclose(f);
+        }
+        snprintf(ram, sizeof(ram), "%ld%%", tot ? (tot - av) * 100 / tot : 0);
+    }
+    p = statusfmt; o = tmp;
+    while (*p && (size_t)(o - tmp) < sizeof(tmp) - 16) {
+        if (!strncmp(p, "%ram", 4)) { strcpy(o, ram); o += strlen(ram); p += 4; }
+        else *o++ = *p++;
+    }
+    *o = '\0';
+    {
+        time_t t = time(NULL);
+        struct tm *tm = localtime(&t);
+        if (!tm || !strftime(buf, sz, tmp, tm)) { strncpy(buf, tmp, sz - 1); buf[sz - 1] = '\0'; }
+    }
+}
+static void drawbar(Monitor *m, const char *status) {
+    XftDraw *dr;
+    Pixmap pm;
+    GC gc;
+    int W, H, x = 0, base;
+    Client *c;
+    if (!xfont || !m->barwin) return;
+    W = m->w; H = bar_h;
+    if (W <= 0 || H <= 0) return;
+    pm = XCreatePixmap(dpy, m->barwin, (unsigned int)W, (unsigned int)H,
+                       DefaultDepth(dpy, screen));
+    dr = XftDrawCreate(dpy, pm, DefaultVisual(dpy, screen),
+                       DefaultColormap(dpy, screen));
+    if (!dr) { XFreePixmap(dpy, pm); return; }
+    base = (int)barpad + xfont->ascent;
+    fillrect(dr, &barbg_c, 0, 0, W, H);
+    for (int i = 0; i < 9; i++) {
+        int occ = 0, gw = textw(tagicons[i]);
+        int tw = gw + 2 * (int)barpad;
+        if (tw < H) tw = H;
+        for (Client *cl = m->clients; cl; cl = cl->next)
+            if (cl->tags & (1 << i)) occ = 1;
+        if (i == m->tag) fillrect(dr, &selbg_c, x, 0, tw, H);
+        else if (occ) fillrect(dr, &selbg_c, x, 0, tw, 2);
+        drawtext(dr, i == m->tag ? &barbg_c : &barfg_c,
+                 x + (tw - gw) / 2, base, tagicons[i]);
+        x += tw;
+    }
+    c = (m->sel && m->sel->mon == (int)(m - mons)) ? m->sel : NULL;
+    {
+        int fl = c ? c->isfloating : 0;
+        const char *mi = fl ? icon_float : icon_tile;
+        int mw = textw(mi) + 2 * (int)barpad;
+        fillrect(dr, &selbg_c, x, 0, mw, H);
+        drawtext(dr, &barbg_c, x + (int)barpad, base, mi);
+        x += mw;
+    }
+    {
+        int swid = textw(status);
+        int avail = W - x - swid - 2 * (int)barpad;
+        if (c && avail > 0) {
+            char title[128];
+            strncpy(title, c->name, sizeof(title) - 1);
+            title[sizeof(title) - 1] = '\0';
+            while (title[0] && textw(title) > avail) {
+                int len = (int)strlen(title) - 1;
+                while (len > 0 && ((unsigned char)title[len] & 0xC0) == 0x80) len--;
+                title[len] = '\0';
+            }
+            drawtext(dr, &barfg_c, x + (int)barpad, base, title);
+        }
+        drawtext(dr, &barfg_c, W - swid - (int)barpad, base, status);
+    }
+    {
+        int bl = (int)barborder < H ? (int)barborder : H;
+        fillrect(dr, &selbg_c, 0, bartop ? H - bl : 0, W, bl);
+    }
+    XftDrawDestroy(dr);
+    gc = XCreateGC(dpy, m->barwin, 0, NULL);
+    XCopyArea(dpy, pm, m->barwin, gc, 0, 0, (unsigned int)W, (unsigned int)H, 0, 0);
+    XFreeGC(dpy, gc);
+    XFreePixmap(dpy, pm);
+}
+static void drawbars(void) {
+    char st[128];
+    char sig[1024] = "";
+    if (!xfont || !showbar) return;
+    getstatus(st, sizeof(st));
+    strcat(sig, st);
+    strcat(sig, "|");
+    for (int i = 0; i < nmons; i++) {
+        Monitor *m = &mons[i];
+        Client *c = (m->sel && m->sel->mon == i) ? m->sel : NULL;
+        int occ = 0;
+        char chunk[160];
+        for (Client *cl = m->clients; cl; cl = cl->next) occ |= cl->tags;
+        snprintf(chunk, sizeof(chunk), "%d,%d,%d,%s|", m->tag, occ,
+                 c ? c->isfloating : 0, c ? c->name : "");
+        strncat(sig, chunk, sizeof(sig) - strlen(sig) - 1);
+    }
+    if (!strcmp(sig, lastsig)) return;
+    strncpy(lastsig, sig, sizeof(lastsig) - 1);
+    lastsig[sizeof(lastsig) - 1] = '\0';
+    for (int i = 0; i < nmons; i++) drawbar(&mons[i], st);
+}
+static void createbars(void) {
+    if (!xfont) return;
+    lastsig[0] = '\0';
+    for (int i = 0; i < nmons; i++) {
+        Monitor *m = &mons[i];
+        XSetWindowAttributes wa = {0};
+        int y = bartop ? m->y : m->y + m->h - bar_h;
+        if (m->barwin) XDestroyWindow(dpy, m->barwin);
+        wa.override_redirect = True;
+        wa.event_mask = ExposureMask;
+        wa.background_pixel = barbg_c.pixel;
+        m->barwin = XCreateWindow(dpy, root, m->x, y, (unsigned int)m->w,
+                                  (unsigned int)bar_h, 0, CopyFromParent,
+                                  InputOutput, CopyFromParent,
+                                  CWOverrideRedirect|CWEventMask|CWBackPixel, &wa);
+        if (showbar) XMapWindow(dpy, m->barwin);
+    }
 }
 static void applystruts(void) {
     Window d1, d2, *wins = NULL; unsigned int num;
@@ -312,6 +507,11 @@ static void applystruts(void) {
         m->wh = MAX(m->h - MAX(T[mi],0) - MAX(B[mi],0), 100);
     }
     free(L); free(R); free(T); free(B);
+    if (showbar) for (int i = 0; i < nmons; i++) {
+        if (bartop) mons[i].wy += bar_h;
+        mons[i].wh -= bar_h;
+        if (mons[i].wh < 100) mons[i].wh = 100;
+    }
     unsigned long *wa = ecalloc((size_t)nmons * 4, sizeof(unsigned long));
     for (int i = 0; i < nmons; i++) {
         wa[i*4+0] = (unsigned long)mons[i].wx; wa[i*4+1] = (unsigned long)mons[i].wy;
@@ -342,6 +542,7 @@ static void updategeom(void) {
             m->mfact = (old && cnt < oldn) ? old[cnt].mfact : mfact;
             m->clients = (old && cnt < oldn) ? old[cnt].clients : NULL;
             m->sel     = (old && cnt < oldn) ? old[cnt].sel : NULL;
+            m->barwin  = (old && cnt < oldn) ? old[cnt].barwin : None;
             cnt++;
         }
         XFree(info);
@@ -354,11 +555,12 @@ static void updategeom(void) {
         nm[0].mfact = (old && oldn > 0) ? old[0].mfact : mfact;
         nm[0].clients = (old && oldn > 0) ? old[0].clients : NULL;
         nm[0].sel = (old && oldn > 0) ? old[0].sel : NULL;
+        nm[0].barwin = (old && oldn > 0) ? old[0].barwin : None;
     }
     if (selmon >= cnt) selmon = cnt - 1;
     if (selmon < 0) selmon = 0;
-    /* rehome clients from monitors that no longer exist */
     for (int i = cnt; old && i < oldn; i++) {
+        if (old[i].barwin) XDestroyWindow(dpy, old[i].barwin);
         Client *c = old[i].clients;
         while (c) {
             Client *nx = c->next;
@@ -370,6 +572,7 @@ static void updategeom(void) {
     free(old);
     mons = nm; nmons = cnt;
     applystruts();
+    createbars();
 }
 static void grabkeys(void) {
     unsigned int mods[] = { 0, LockMask, Mod2Mask, LockMask|Mod2Mask };
@@ -420,6 +623,7 @@ static void manage(Window w, XWindowAttributes *wa) {
     c->bw = (int)borderpx;
     c->mon = selmon;
     c->tags = 1 << m->tag;
+    updatetitle(c);
     if (c->w < 10) c->w = 400;
     if (c->h < 10) c->h = 300;
     XSetWindowBorderWidth(dpy, w, borderpx);
@@ -520,6 +724,7 @@ static void onpropertynotify(XEvent *e) {
         if (ev->atom == net[NetWMStrut]) { applystruts(); arrangemons(); }
         return;
     }
+    if (ev->atom == XA_WM_NAME || ev->atom == net[NetWMName]) { updatetitle(c); drawbars(); }
     if (ev->atom == net[NetWMWindowType] && !c->isfloating &&
         prophas(c->win, net[NetWMWindowType], net[NetWMWindowTypeDialog])) {
         Monitor *m = cmon(c);
@@ -552,6 +757,9 @@ static void onclientmessage(XEvent *e) {
     else return;
     arrange(cmon(c));
     if (c->isfloating || c->isfullscreen) XRaiseWindow(dpy, c->win);
+}
+static void onexpose(XEvent *e) {
+    if (e->xexpose.count == 0) { lastsig[0] = '\0'; drawbars(); }
 }
 static void onfocusin(XEvent *e) {
     if (mons[selmon].sel && e->xfocus.window != mons[selmon].sel->win)
@@ -625,6 +833,7 @@ static void handle(XEvent *e) {
     case KeyPress: onkeypress(e); break;
     case ButtonPress: onbuttonpress(e); break;
     case FocusIn: onfocusin(e); break;
+    case Expose: onexpose(e); break;
     default: break;
     }
 }
@@ -724,7 +933,6 @@ static void spawncmd(const Arg *a) {
         execvp(a->v[0], (char *const *)a->v);
         _exit(127);
     }
-    /* SIGCHLD is SIG_IGN (set in main): children are auto-reaped */
 }
 static void killclient(const Arg *a) {
     (void)a;
@@ -742,6 +950,20 @@ static void togglefullscreen(const Arg *a) {
     setfullscreen(c, !c->isfullscreen);
     arrange(cmon(c));
 }
+static void togglebar(const Arg *a) {
+    (void)a;
+    showbar = !showbar;
+    applystruts();
+    arrangemons();
+    showhideall();
+    for (int i = 0; i < nmons; i++) {
+        if (!mons[i].barwin) continue;
+        if (showbar) { XMapWindow(dpy, mons[i].barwin); XRaiseWindow(dpy, mons[i].barwin); }
+        else XUnmapWindow(dpy, mons[i].barwin);
+    }
+    lastsig[0] = '\0';
+    drawbars();
+}
 static void focusmon(const Arg *a) {
     if (nmons > 1) { selmon = (selmon + a->i + nmons) % nmons; focus(NULL); }
 }
@@ -752,6 +974,7 @@ static void tagmon(const Arg *a) {
     detach(c);
     c->mon = ni; c->tags = 1 << mons[ni].tag;
     attach(c); selmon = ni;
+    if (mons[old].sel == c) mons[old].sel = NULL;
     arrange(&mons[old]); arrange(&mons[ni]);
     showhideall(); focus(c);
 }
@@ -797,6 +1020,16 @@ static void setup(void) {
     selcol = getcolor(col_sel);
     for (int i = 0; i < NetLast; i++) net[i] = XInternAtom(dpy, netnames[i], False);
     for (int i = 0; i < WMLast; i++) wm[i] = XInternAtom(dpy, wmnames[i], False);
+    utf8atom = XInternAtom(dpy, "UTF8_STRING", False);
+    xfont = XftFontOpenName(dpy, screen, font);
+    if (!xfont) xfont = XftFontOpenName(dpy, screen, "monospace:size=10");
+    if (!xfont) xfont = XftFontOpenName(dpy, screen, "fixed");
+    if (xfont) {
+        bar_h = xfont->ascent + xfont->descent + 2 * (int)barpad;
+        allocxft(&barbg_c, col_bg);
+        allocxft(&barfg_c, col_fg);
+        allocxft(&selbg_c, col_sel);
+    }
     updategeom();
     curs = XCreateFontCursor(dpy, XC_left_ptr);
     XSetWindowAttributes wa = {0};
@@ -807,6 +1040,13 @@ static void setup(void) {
     XChangeWindowAttributes(dpy, root, CWEventMask|CWCursor, &wa);
     XSetWindowBackground(dpy, root, getcolor(col_bg));
     XClearWindow(dpy, root);
+    wmcheckwin = XCreateSimpleWindow(dpy, root, 0, 0, 1, 1, 0, 0, 0);
+    setlong(wmcheckwin, net[NetSupportingWMCheck], XA_WINDOW, (long)wmcheckwin);
+    XChangeProperty(dpy, wmcheckwin, net[NetWMName], utf8atom, 8,
+                    PropModeReplace, (unsigned char *)"lswm", 4);
+    setlong(root, net[NetSupportingWMCheck], XA_WINDOW, (long)wmcheckwin);
+    XChangeProperty(dpy, root, net[NetWMName], utf8atom, 8,
+                    PropModeReplace, (unsigned char *)"lswm", 4);
     setprop(root, net[NetSupported], XA_ATOM, (unsigned char *)net, NetLast);
     setlong(root, net[NetNumberOfDesktops], XA_CARDINAL, 9);
     setcurrentdesktop();
@@ -816,15 +1056,17 @@ static void setup(void) {
 }
 static void cleanup(void) {
     for (int i = 0; i < nmons; i++) {
+        if (mons[i].barwin) XDestroyWindow(dpy, mons[i].barwin);
         Client *c = mons[i].clients;
         while (c) { Client *nx = c->next; free(c); c = nx; }
     }
     free(mons); mons = NULL; nmons = 0;
     XUngrabKey(dpy, AnyKey, AnyModifier, root);
     if (curs) XFreeCursor(dpy, curs);
+    if (xfont) XftFontClose(dpy, xfont);
+    if (wmcheckwin) XDestroyWindow(dpy, wmcheckwin);
     XSetInputFocus(dpy, PointerRoot, RevertToPointerRoot, CurrentTime);
     XDeleteProperty(dpy, root, net[NetActiveWindow]);
-    /* release the root window so a re-exec'd instance can take over at once */
     XSelectInput(dpy, root, NoEventMask);
     XSync(dpy, False);
     XCloseDisplay(dpy);
@@ -832,7 +1074,13 @@ static void cleanup(void) {
 }
 static void run(void) {
     XEvent ev;
-    while (running && !XNextEvent(dpy, &ev)) handle(&ev);
+    while (running) {
+        drawbars();
+        XFlush(dpy);
+        struct pollfd pfd = { ConnectionNumber(dpy), POLLIN, 0 };
+        if (poll(&pfd, 1, (int)(barinterval ? barinterval : 1) * 1000) > 0)
+            while (running && XPending(dpy)) { XNextEvent(dpy, &ev); handle(&ev); }
+    }
 }
 int main(int argc, char **argv) {
     (void)argc;
@@ -855,16 +1103,12 @@ int main(int argc, char **argv) {
             const char *suf = " (deleted)";
             size_t len;
             self[n] = '\0';
-            /* `make install` replaced the running binary, so
-               /proc/self/exe has a " (deleted)" suffix; the stripped
-               path is the freshly installed binary. Exec it -- a
-               reload must never exit (that would end the session). */
             len = strlen(self);
             if (len > strlen(suf) && !strcmp(self + len - strlen(suf), suf))
                 self[len - strlen(suf)] = '\0';
             execv(self, gargv);
         }
-        execvp(gargv[0], gargv);   /* fallback: PATH lookup (fresh install) */
+        execvp(gargv[0], gargv);
         die("cannot re-exec for reload");
     }
     return 0;

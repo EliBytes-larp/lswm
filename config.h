@@ -5,19 +5,29 @@
 #include <X11/XF86keysym.h>
 
 // appearance
-static const unsigned int borderpx = 2;
+static const unsigned int borderpx = 1;
 static const unsigned int gappih   = 4;
 static const unsigned int gappoh   = 8;
-static const float mfact           = 0.55f;   /* master area fraction */
+static const float mfact           = 0.55f;
+static const char col_bg[]         = "#2e3440";
+static const char col_fg[]         = "#d8dee9";
+static const char col_norm[]       = "#3b4252";
+static const char col_sel[]        = "#88c0d0";
 
-static const char col_norm[] = "#3b4252";
-static const char col_sel[]  = "#88c0d0";
-static const char col_bg[]   = "#2e3440";
+// bar
+static const char font[]              = "monospace:size=10";
+static const int bartop               = 1;    // 1 = top, 0 = bottom
+static const unsigned int barinterval = 1;
+static const unsigned int barpad      = 2;
+static const unsigned int barborder   = 1;
+static const char statusfmt[]         = "lswm";
+static const char icon_tile[]         = "[=]";
+static const char icon_float[]        = "[~]";
+static const char *tagicons[]         = { "1", "2", "3", "4", "5", "6", "7", "8", "9" };
 
 // commands
 static const char *termcmd[] = { "xterm", NULL };
 static const char *menucmd[] = { "dmenu_run", NULL };
-
 static const char *volup[]   = { "sh", "-c", "pactl set-sink-volume @DEFAULT_SINK@ +5%", NULL };
 static const char *voldown[] = { "sh", "-c", "pactl set-sink-volume @DEFAULT_SINK@ -5%", NULL };
 static const char *volmute[] = { "sh", "-c", "pactl set-sink-mute @DEFAULT_SINK@ toggle", NULL };
@@ -49,6 +59,7 @@ static const Key keys[] = {
     { MOD|ControlMask,  XK_Down,   resizewin,        {.i = 3} },
 
     { MOD,              XK_f,      togglefullscreen, {0} },
+    { MOD,              XK_b,      togglebar,        {0} },
     { MOD,              XK_space,  togglefloating,   {0} },
 
     { MOD|Mod1Mask,           XK_Left,  focusmon, {.i = -1} },

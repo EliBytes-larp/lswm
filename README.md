@@ -14,6 +14,7 @@ window, client list, current desktop, `_NET_WM_STRUT` work area).
 - `make`
 - `libX11`
 - `libXinerama`
+- `libXft`
 
 ## Install
 
@@ -64,6 +65,7 @@ everything else goes back into the tile.
 - `Mod+Alt+Shift+Arrow` send window to monitor
 - `Mod+Space` toggle floating/tiling
 - `Mod+F` fullscreen
+- `Mod+B` toggle bar
 - `Mod+1..9` switch workspace
 - `Mod+Shift+1..9` move window to workspace
 - Media keys: volume / brightness (see `config.h`)
@@ -74,6 +76,14 @@ Mouse: `Mod+Left` drag move, `Mod+Right` drag resize.
 
 Edit `config.h`, run `sudo make` (compiles + installs), then press
 `Mod+R`. Plain `make` only compiles `./lswm` without installing.
+
+Bar: set `font`, `tagicons[]`, `icon_tile`/`icon_float`, `statusfmt`
+(strftime time codes; `%ram` = RAM used %), `bartop` (1 = top,
+0 = bottom), and `barborder` (border line thickness in px)
+in `config.h`. Colors are just `col_bg`, `col_fg`,
+`col_norm`, `col_sel` — bar, borders, active tag, mode box, and the
+occupied-workspace indicators above the tags all draw from them.
+`Mod+B` toggles the bar.
 
 ## Mirror :
 
