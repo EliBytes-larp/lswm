@@ -9,6 +9,7 @@
 #include <fontconfig/fontconfig.h>
 #include <poll.h>
 #include <signal.h>
+#include <stdint.h>
 #include <time.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -25,7 +26,7 @@
 enum { NetSupported, NetWMName, NetWMState, NetWMStateFullscreen, NetActiveWindow,
        NetWMWindowType, NetWMWindowTypeDialog, NetWMWindowTypeDock,
        NetClientList, NetCurrentDesktop, NetNumberOfDesktops,
-       NetWMStrut, NetWorkarea, NetSupportingWMCheck, NetLSWMState, NetLast };
+       NetWMStrut, NetWorkarea, NetSupportingWMCheck, NetLSWMState, NetLSWMTags, NetLast };
 enum { WMProtocols, WMDelete, WMState, WMTakeFocus, WMLast };
 
 static const char *netnames[NetLast] = {
@@ -33,7 +34,7 @@ static const char *netnames[NetLast] = {
     "_NET_ACTIVE_WINDOW", "_NET_WM_WINDOW_TYPE", "_NET_WM_WINDOW_TYPE_DIALOG",
     "_NET_WM_WINDOW_TYPE_DOCK", "_NET_CLIENT_LIST", "_NET_CURRENT_DESKTOP",
     "_NET_NUMBER_OF_DESKTOPS", "_NET_WM_STRUT", "_NET_WORKAREA",
-    "_NET_SUPPORTING_WM_CHECK", "_LSWM_STATE"
+    "_NET_SUPPORTING_WM_CHECK", "_LSWM_STATE", "_LSWM_TAGS"
 };
 static const char *wmnames[WMLast] = {
     "WM_PROTOCOLS", "WM_DELETE_WINDOW", "WM_STATE", "WM_TAKE_FOCUS"
@@ -145,6 +146,52 @@ static int readclientstate(Window w, long *d) {
     memcpy(d, p, 8 * sizeof(long));
     XFree(p);
     return 1;
+}
+static void savetags(void) {
+    static long cache[34];
+    static int cachelen;
+    long d[34];
+    int n, i;
+    if (nmons < 1 || nmons > 16) return;
+    n = 3 + 2 * nmons;
+    d[0] = nmons; d[1] = selmon; d[2] = showbar;
+    for (i = 0; i < nmons; i++) {
+        float f = mons[i].mfact;
+        uint32_t bits;
+        d[3 + i] = mons[i].tag;
+        memcpy(&bits, &f, sizeof(bits));
+        d[3 + nmons + i] = (long)bits;
+    }
+    if (n == cachelen && !memcmp(d, cache, (size_t)n * sizeof(long))) return;
+    memcpy(cache, d, (size_t)n * sizeof(long));
+    cachelen = n;
+    setprop(root, net[NetLSWMTags], XA_CARDINAL, (unsigned char *)d, n);
+}
+static void loadtags(void) {
+    Atom da; int di; unsigned long n, dl; unsigned char *p = NULL;
+    long d[34];
+    int i, sn;
+    if (!mons || nmons < 1) return;
+    if (XGetWindowProperty(dpy, root, net[NetLSWMTags], 0, 34, False, XA_CARDINAL,
+                           &da, &di, &n, &dl, &p) != Success || !p || di != 32 || n < 3) {
+        if (p) XFree(p);
+        return;
+    }
+    sn = (int)n < 34 ? (int)n : 34;
+    memcpy(d, p, (size_t)sn * sizeof(long));
+    XFree(p);
+    if (d[0] < 1 || d[0] > 16 || sn < 3 + 2 * (int)d[0]) return;
+    selmon = (int)d[1];
+    if (selmon < 0) selmon = 0;
+    if (selmon > nmons - 1) selmon = nmons - 1;
+    showbar = d[2] ? 1 : 0;
+    for (i = 0; i < (int)d[0] && i < nmons; i++) {
+        float f;
+        uint32_t bits = (uint32_t)d[3 + (int)d[0] + i];
+        if (d[3 + i] >= 0 && d[3 + i] <= 8) mons[i].tag = (int)d[3 + i];
+        memcpy(&f, &bits, sizeof(f));
+        if (f >= 0.1f && f <= 0.9f) mons[i].mfact = f;
+    }
 }
 static void sendmsg(Client *c, Atom a) {
     XEvent ev; memset(&ev, 0, sizeof(ev));
@@ -489,6 +536,7 @@ static void drawbars(void) {
                  c ? c->isfloating : 0, vfs, c ? c->name : "");
         strncat(sig, chunk, sizeof(sig) - strlen(sig) - 1);
     }
+    savetags();
     if (!strcmp(sig, lastsig)) return;
     strncpy(lastsig, sig, sizeof(lastsig) - 1);
     lastsig[sizeof(lastsig) - 1] = '\0';
@@ -628,6 +676,7 @@ static void updategeom(void) {
     free(old);
     mons = nm; nmons = cnt;
     applystruts();
+    loadtags();
     createbars();
 }
 static void grabkeys(void) {
