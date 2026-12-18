@@ -45,9 +45,9 @@ breaks the build, `make` fails and the currently running lswm is
 completely untouched. Fix the config, rebuild, then `Mod+R`, which
 only ever execs a successfully built binary, in place, same process.
 
-Note: on reload, windows re-tile in stack order — previously floating
-windows are re-detected only if they are dialogs/transient/fixed-size,
-everything else goes back into the tile.
+Note: on reload, every window keeps its workspace, monitor, floating
+state, and position (persisted in an `_LSWM_STATE` property on each
+window), and the layout is rebuilt around them.
 
 ## Keybinds
 
