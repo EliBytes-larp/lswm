@@ -1,11 +1,17 @@
 CC      = cc
-CFLAGS  = -std=c99 -O2 -Wall -Wextra -pedantic -Werror
-LDFLAGS = -lX11 -lXinerama
+CFLAGS  = -std=c99 -Os -Wall -Wextra -pedantic -Werror -fno-asynchronous-unwind-tables -fno-unwind-tables -ffunction-sections -fdata-sections
+LDFLAGS = -Wl,--gc-sections -s -lX11 -lXinerama
 PREFIX  = /usr/local
 BIN_DIR = $(DESTDIR)$(PREFIX)/bin
 XSESSIONS = $(DESTDIR)/usr/share/xsessions
+ISROOT := $(shell id -u)
 
 all: lswm
+# `sudo make`: compile AND install, so Mod+R in the running session
+# execs the fresh binary (no logout). Plain `make` only compiles.
+ifeq ($(ISROOT),0)
+all: install
+endif
 
 lswm: lswm.c config.h
 	$(CC) $(CFLAGS) -o $@ lswm.c $(LDFLAGS)
