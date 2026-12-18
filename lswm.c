@@ -410,8 +410,7 @@ static void drawbar(Monitor *m, const char *status) {
     }
     c = (m->sel && m->sel->mon == (int)(m - mons)) ? m->sel : NULL;
     {
-        const char *mi = !c ? icon_tile : c->isfullscreen ? icon_fullscreen
-                         : c->isfloating ? icon_float : icon_tile;
+        const char *mi = (c && c->isfloating) ? icon_float : icon_tile;
         int mw = textw(mi) + 2 * (int)barpad;
         fillrect(dr, &selbg_c, x, 0, mw, H);
         drawtext(dr, &barbg_c, x + (int)barpad, base, mi);
@@ -459,8 +458,8 @@ static void drawbars(void) {
             occ |= cl->tags;
             if (cl->isfullscreen && visible(cl, m)) vfs = 1;
         }
-        snprintf(chunk, sizeof(chunk), "%d,%d,%d,%d,%d,%s|", m->tag, occ,
-                 c ? c->isfloating : 0, c ? c->isfullscreen : 0, vfs, c ? c->name : "");
+        snprintf(chunk, sizeof(chunk), "%d,%d,%d,%d,%s|", m->tag, occ,
+                 c ? c->isfloating : 0, vfs, c ? c->name : "");
         strncat(sig, chunk, sizeof(sig) - strlen(sig) - 1);
     }
     if (!strcmp(sig, lastsig)) return;
