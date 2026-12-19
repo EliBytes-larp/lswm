@@ -1,41 +1,64 @@
 # lswm
 
-A lightweight,simple X11 window manager in C that handles both tiling and floating layouts.
+A small, fast X11 window manager written in C.
+It does tiling and floating without a bunch of extra stuff.
 
-It sticks to the basics you actually need:
-- Master and equal-stack tiling
-- Floating and fullscreen windows
-- Nine workspaces with multi-monitor support
-- Focus-follows-mouse and directional controls
-- Core EWMH hints for windows, desktops, and panels
+## What it has
 
-## Requirements
+- Master + stack tiling
+- Floating + fullscreen windows
+- 9 workspaces
+- Multi-monitor support (Xinerama)
+- Basic EWMH support (desktop/window hints, panels/struts)
+- A simple built-in bar
 
-You will need a C compiler, `make`, and the development headers for X11, Xinerama, and Xft.
+## What you need
 
-## Setup
+- a C compiler
+- `make`
+- X11 / Xinerama / Xft dev headers
 
-Clone the repository from "https://github.com/EliBytes-larp/lswm", enter the folder, and run `sudo make clean install`.
+## Get it
 
-## Customization
+```sh
+git clone https://github.com/EliBytes-larp/lswm
+cd lswm
+sudo make clean install
+```
 
-All settings—like fonts, bar placement, colors, and status formatting—live inside `config.h`. The status bar hides automatically during fullscreen, or you can toggle it manually.
+Mirror: https://codeberg.org/EliBytes/lswm
 
-To update your setup without closing open apps:
-1. Edit your settings file and run `sudo make` to compile and install.
-2. Press `Mod+R` to reload in place (if your changes have syntax errors, the build stops safely without crashing your session).
+## Config
 
-## Controls
+Edit `config.h` for colors, gaps, font, bar, commands, and keybinds.
 
-`Mod` refers to the Super (Windows) key.
+After changing stuff:
 
-- **Apps & Session:** Launch terminal (`Mod+Enter`), open app menu (`Mod+S`), close window (`Mod+Shift+Q`), reload (`Mod+R`), or exit (`Mod+Shift+E`).
-- **Window Movement:** Focus or swap windows using `Mod` + arrow keys (add `Shift` to move), or drag with `Mod` + mouse buttons.
-- **Layout & Sizing:** Toggle floating (`Mod+Space`), fullscreen (`Mod+F`), or the bar (`Mod+B`), and adjust splits with `Mod+Ctrl` + arrows.
-- **Workspaces & Screens:** Switch or send windows across 9 workspaces with `Mod` (+ `Shift`) + `1..9`, or jump monitors with `Mod+Alt` + arrows.
+```sh
+sudo make clean install
+```
 
-*(Volume and brightness keys are also configurable inside `config.h`.)*
+Then press `Mod+R` to reload lswm without closing your apps.
+If the build fails, your running session stays up.
 
-## Mirror
+## Keys
 
->"https://codeberg.org/EliBytes/lswm".
+`Mod` = Super/Windows key.
+
+- `Mod+Enter` open terminal
+- `Mod+S` open app launcher (`dmenu_run`)
+- `Mod+Shift+Q` close focused window
+- `Mod+R` reload config/build
+- `Mod+Shift+E` quit lswm
+- `Mod+Arrow keys` focus windows
+- `Mod+Shift+Arrow keys` move windows
+- `Mod+Ctrl+Arrow keys` resize
+- `Mod+Space` toggle floating
+- `Mod+F` toggle fullscreen
+- `Mod+B` toggle bar
+- `Mod+1..9` switch workspace
+- `Mod+Shift+1..9` move window to workspace
+- `Mod+Alt+Arrow keys` focus monitor
+- `Mod+Alt+Shift+Arrow keys` send window to monitor
+
+Media/brightness keys are in `config.h` too.
