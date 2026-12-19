@@ -1,91 +1,41 @@
 # lswm
 
-A tiny X11 tiling/floating window manager in C. Not a dwm fork.
+A lightweight,simple X11 window manager in C that handles both tiling and floating layouts.
 
-Just the essentials: master/stack tiling (equal stack), floating,
-fullscreen, 9 workspaces, multi-monitor (Xinerama), focus-follows-mouse,
-directional focus/move/resize, minimal `_NET_` hints (fullscreen, active
-window, client list, current desktop, `_NET_WM_STRUT` work area).
-`_NET_WM_STRUT_PARTIAL` is not supported.
+It sticks to the basics you actually need:
+- Master and equal-stack tiling
+- Floating and fullscreen windows
+- Nine workspaces with multi-monitor support
+- Focus-follows-mouse and directional controls
+- Core EWMH hints for windows, desktops, and panels
 
-## Dependencies
+## Requirements
 
-- `cc` / `gcc`
-- `make`
-- `libX11`
-- `libXinerama`
-- `libXft`
+You will need a C compiler, `make`, and the development headers for X11, Xinerama, and Xft.
 
-## Install
+## Setup
 
-```sh
-git clone https://github.com/EliBytes-larp/lswm.git
-cd lswm
-make
-sudo make clean install
-```
+Clone the repository from "https://github.com/EliBytes-larp/lswm", enter the folder, and run `sudo make clean install`.
 
-## Reloading the config (no logout)
+## Customization
 
-Edit `config.h`, rebuild, then press **`Mod+R`**. lswm tears itself down
-cleanly and `exec`s the new binary in its place (same process, windows
-stay open), then re-scans and re-tiles everything. So:
+All settings—like fonts, bar placement, colors, and status formatting—live inside `config.h`. The status bar hides automatically during fullscreen, or you can toggle it manually.
 
-```sh
-$EDITOR config.h
-sudo make
-# press Mod+R
-```
+To update your setup without closing open apps:
+1. Edit your settings file and run `sudo make` to compile and install.
+2. Press `Mod+R` to reload in place (if your changes have syntax errors, the build stops safely without crashing your session).
 
-`sudo make` compiles *and* installs the fresh binary, so `Mod+R` in
-the already-running session execs exactly that binary.
+## Controls
 
-The recompile is deliberate — a two-step safety check: if `config.h`
-breaks the build, `make` fails and the currently running lswm is
-completely untouched. Fix the config, rebuild, then `Mod+R`, which
-only ever execs a successfully built binary, in place, same process.
+`Mod` refers to the Super (Windows) key.
 
-Note: on reload, every window keeps its workspace, monitor, floating
-state, and position (persisted in an `_LSWM_STATE` property on each
-window), and the layout is rebuilt around them.
+- **Apps & Session:** Launch terminal (`Mod+Enter`), open app menu (`Mod+S`), close window (`Mod+Shift+Q`), reload (`Mod+R`), or exit (`Mod+Shift+E`).
+- **Window Movement:** Focus or swap windows using `Mod` + arrow keys (add `Shift` to move), or drag with `Mod` + mouse buttons.
+- **Layout & Sizing:** Toggle floating (`Mod+Space`), fullscreen (`Mod+F`), or the bar (`Mod+B`), and adjust splits with `Mod+Ctrl` + arrows.
+- **Workspaces & Screens:** Switch or send windows across 9 workspaces with `Mod` (+ `Shift`) + `1..9`, or jump monitors with `Mod+Alt` + arrows.
 
-## Keybinds
+*(Volume and brightness keys are also configurable inside `config.h`.)*
 
-`Mod` = Super/Windows key.
+## Mirror
 
-- `Mod+Enter` open terminal
-- `Mod+S` open launcher
-- `Mod+R` reload config (re-exec after rebuilding)
-- `Mod+Shift+Q` close window
-- `Mod+Shift+E` quit lswm
-- `Mod+Arrow` focus window (direction)
-- `Mod+Shift+Arrow` move/swap window
-- `Mod+Ctrl+Left/Right` resize master split (`Mod+Ctrl+Up/Down` resize floating height)
-- `Mod+Alt+Arrow` focus monitor
-- `Mod+Alt+Shift+Arrow` send window to monitor
-- `Mod+Space` toggle floating/tiling
-- `Mod+F` fullscreen
-- `Mod+B` toggle bar
-- `Mod+1..9` switch workspace
-- `Mod+Shift+1..9` move window to workspace
-- Media keys: volume / brightness (see `config.h`)
-
-Mouse: `Mod+Left` drag move, `Mod+Right` drag resize.
-
-## Config
-
-Edit `config.h`, run `sudo make` (compiles + installs), then press
-`Mod+R`. Plain `make` only compiles `./lswm` without installing.
-
-Bar: set `font` (fontconfig name, e.g. `"monospace:size=10"`; falls back to the system monospace, then `fixed`), `tagicons[]`, `icon_tile`/`icon_float`, `statusfmt`
-(strftime time codes; `%ram` = RAM used %), `bartop` (1 = top,
-0 = bottom), and `barborder` (border line thickness in px)
-in `config.h`. Colors are just `col_bg`, `col_fg`,
-`col_norm`, `col_sel` — bar, borders, active tag, mode box, and the
-occupied-workspace indicators above the tags all draw from them.
-The bar hides while a fullscreen window is shown on its monitor;
-`Mod+B` toggles it manually.
-
-## Mirror :
-
->https://codeberg.org/EliBytes/lswm
+>"https://codeberg.org/EliBytes/lswm".
