@@ -1,7 +1,5 @@
 # lswm
-
-A small, fast X11 window manager written in C.
-It does tiling and floating without a bunch of extra stuff.
+A lightweight,simple (X11 based) window manager written in C.
 
 ## What it has
 
@@ -26,7 +24,7 @@ cd lswm
 sudo make clean install
 ```
 
-Mirror: https://codeberg.org/EliBytes/lswm
+Mirror: >https://codeberg.org/EliBytes/lswm
 
 ## Config
 
