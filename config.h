@@ -12,13 +12,13 @@ static const float mfact           = 0.55f; // master share of tiled area
 
 // colors
 static const char col_bg[]     = "#282828"; // bar background
-static const char col_fg[]     = "#ebdbb2"; // empty tags, layout icon, and fallback bar text
-static const char col_norm[]   = "#504945"; // unfocused window border
-static const char col_sel[]    = "#fe8019"; // focused window border, active tag fill, and bar accent
-static const char col_selfg[]  = "#282828"; // active tag text
-static const char col_title[]  = "#b8bb26"; // focused window title text
-static const char col_status[] = "#83a598"; // right-side system status text
-static const char col_occ[]    = "#fabd2f"; // background tag with open windows
+static const char col_fg[]     = "#ebdbb2"; // bar text
+static const char col_norm[]   = "#504945"; // unfocused border
+static const char col_sel[]    = "#fe8019"; // focused border / bar accent
+static const char col_selfg[]  = "#282828"; // selected tag text
+static const char col_title[]  = "#b8bb26"; // focused title in bar
+static const char col_status[] = "#83a598"; // status text in bar
+static const char col_occ[]    = "#fabd2f"; // occupied tag marker
 
 // bar
 static const char font[]              = "monospace:size=10"; // Xft font (monospace TTF)
