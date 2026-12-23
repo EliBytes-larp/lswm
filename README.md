@@ -4,12 +4,12 @@ A lightweight,simple (X11 based) window manager written in C.
 ## What it has
 
 - Master + stack tiling
-- Monocle layout + floating layout
+- Monocle layout
 - Floating + fullscreen windows
 - 9 workspaces
 - Multi-monitor support (Xinerama)
 - Basic EWMH support (desktop/window hints, panels/struts)
-- A simple built-in bar (layout icon is clickable)
+- A simple built-in bar
 
 ## What you need
 
@@ -54,7 +54,7 @@ If the build fails, your running session stays up.
 - `Mod+Shift+Arrow keys` move windows
 - `Mod+Ctrl+Arrow keys` resize
 - `Mod+Space` toggle floating
-- `Mod+M` cycle layout (tile / monocle / float)
+- `Mod+M` toggle monocle layout
 - `Mod+F` toggle fullscreen
 - `Mod+B` toggle bar
 - `Mod+1..9` switch workspace
@@ -62,5 +62,5 @@ If the build fails, your running session stays up.
 - `Mod+Alt+Arrow keys` focus monitor
 - `Mod+Alt+Shift+Arrow keys` send window to monitor
 
-You can also click the layout icon in the bar to cycle layouts.
+You can also click the layout icon in the bar to toggle floating.
 Media/brightness keys are in `config.h` too.

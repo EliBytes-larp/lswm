@@ -49,8 +49,8 @@ static const int bartop             = 1;
 static const unsigned int barpad    = 2;
 static const unsigned int barborder = 1;
 static const char icon_tile[]       = "[#]";
-static const char icon_float[]      = "[+]";
-static const char icon_mono[]       = "[=]";
+static const char icon_float[]      = "[~]";
+static const char icon_mono[]       = "[M]";
 static const char *tagicons[]       = { "1", "2", "3", "4", "5", "6", "7", "8", "9" };
 
 /* Commands

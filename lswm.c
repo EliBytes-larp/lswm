@@ -349,7 +349,6 @@ static void tile(Monitor *m) {
 		n++;
 	}
 	if (!n) return;
-	if (m->layout == 2) return;
 	if (m->layout == 1) {
 		int cw = m->ww - 2*oh - 2*bw, ch = m->wh - 2*oh - 2*bw;
 		for (Client *c = m->clients; c; c = c->next)
@@ -508,7 +507,7 @@ static void drawbar(Monitor *m, const char *status) {
 	}
 	c = (m->sel && m->sel->mon == (int)(m - mons) && visible(m->sel, m)) ? m->sel : NULL;
 	{
-		const char *mi = m->layout == 1 ? icon_mono : (m->layout == 2 ? icon_float : icon_tile);
+		const char *mi = (c && c->isfloating) ? icon_float : (m->layout == 1 ? icon_mono : icon_tile);
 		int mw = textw(mi) + 2 * (int)barpad;
 		m->modex = x; m->modew = mw;
 		fillrect(dr, &selbg_c, x, 0, mw, H);
@@ -995,7 +994,7 @@ static void onbuttonpress(XEvent *e) {
 		if (CLEANMASK(ev->state) != 0 || ev->button != Button1) return;
 		if (mons[i].modew && ev->x >= mons[i].modex && ev->x < mons[i].modex + mons[i].modew) {
 			if (selmon != i) { if (mons[selmon].sel) XSetWindowBorder(dpy, mons[selmon].sel->win, normcol); selmon = i; focus(NULL); }
-			togglelayout(NULL);
+			togglefloating(NULL);
 		} else {
 			for (int t = 0; t < 9; t++) {
 				if (mons[i].tagw[t] && ev->x >= mons[i].tagx[t] && ev->x < mons[i].tagx[t] + mons[i].tagw[t]) {
@@ -1273,7 +1272,7 @@ static void togglebar(const Arg *a) {
 static void togglelayout(const Arg *a) {
 	(void)a;
 	Monitor *m = &mons[selmon];
-	m->layout = (m->layout + 1) % 3;
+	m->layout = !m->layout;
 	arrange(m);
 	focus(NULL);
 	drawbars();
