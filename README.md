@@ -8,7 +8,9 @@ A lightweight,simple (X11 based) window manager written in C.
 - Floating + fullscreen windows
 - 9 workspaces
 - Multi-monitor support (Xinerama)
-- Basic EWMH support (desktop/window hints, panels/struts)
+- ICCCM/EWMH support (WM_DELETE_WINDOW, WM_TAKE_FOCUS, desktop/window hints, panels/struts)
+- Opaque borders that stay visible under compositors with 32-bit ARGB clients
+- UNIX-socket IPC for runtime control
 - A simple built-in bar
 
 ## What you need
@@ -30,7 +32,6 @@ Mirror: https://codeberg.org/EliBytes/lswm
 ## Config
 
 Edit `config.h` for colors, gaps, font, bar, commands, and keybinds.
-The config is commented so it should be easy to tweak.
 
 After changing stuff:
 
@@ -64,3 +65,25 @@ If the build fails, your running session stays up.
 
 You can also click the layout icon in the bar to toggle floating.
 Media/brightness keys are in `config.h` too.
+
+## Runtime control (IPC)
+
+lswm listens on `/tmp/lswm.sock`. The bundled `ipc_client` sends
+newline-delimited plain-text commands and prints the reply:
+
+```sh
+ipc_client focus next
+ipc_client focus prev
+ipc_client workspace 3
+ipc_client fullscreen
+ipc_client close
+ipc_client border_width 2
+ipc_client border_color '#fe8019' '#504945'
+ipc_client restart
+ipc_client quit
+```
+
+Replies start with `ok:` or `error:`. lswm listens on `/tmp/lswm.sock` by
+default; set `LSWM_SOCKET` to use a different path for both the WM and the
+client, or pass `-s /path/to.sock` to the client only. The socket is removed on
+exit and stale sockets are cleaned up on startup.
