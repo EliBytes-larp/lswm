@@ -27,7 +27,7 @@ cd lswm
 sudo make clean install
 ```
 
-Mirror: https://codeberg.org/EliBytes/lswm
+Old Mirror: https://codeberg.org/EliBytes/lswm
 
 ## Config
 
