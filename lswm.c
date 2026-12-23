@@ -1097,7 +1097,7 @@ static Client *dirclient(Monitor *m, Client *cur, int dir, int includefloat) {
 		}
 		if (prim == 0) {
 			dist = (long)ABS(perp);
-			if (c->x < cur->x + cur->w && cur->x < c->x + c->w &&
+			if (dist > 0 && c->x < cur->x + cur->w && cur->x < c->x + c->w &&
 				c->y < cur->y + cur->h && cur->y < c->y + c->h &&
 				dist < fbd) { fbd = dist; fb = c; }
 			continue;
@@ -1149,6 +1149,12 @@ static void movewindir(const Arg *a) {
 		return;
 	}
 	Client *n = dirclient(m, c, a->i, 0);
+	if (!n) {
+		Client *p = NULL, *nx = NULL, *q;
+		for (q = m->clients; q; q = q->next) { if (!visible(q,m) || q->isfloating || q->isfullscreen) continue; if (q == c) break; p = q; }
+		if (q == c) for (nx = c->next; nx; nx = nx->next) if (visible(nx,m) && !nx->isfloating && !nx->isfullscreen) break;
+		n = (a->i == 1 || a->i == 3) ? nx : p;
+	}
 	if (!n) return;
 	Client **pc = &m->clients, **pn = &m->clients;
 	while (*pc && *pc != c) pc = &(*pc)->next;
