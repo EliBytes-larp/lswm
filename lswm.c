@@ -52,7 +52,7 @@ struct Client {
 typedef struct {
     int x, y, w, h;
     int wx, wy, ww, wh;
-    int tag;
+    int tag, layout;
     float mfact;
     Client *clients, *sel, *tagssel[9];
     Window barwin;
@@ -68,8 +68,8 @@ typedef struct {
 static void spawncmd(const Arg *), killclient(const Arg *), quitwm(const Arg *),
             reloadwm(const Arg *), focusdir(const Arg *), focusnext(const Arg *), movewindir(const Arg *),
             resizewin(const Arg *), togglefloating(const Arg *),
-            togglefullscreen(const Arg *), togglebar(const Arg *), focusmon(const Arg *),
-            tagmon(const Arg *), view(const Arg *), tag(const Arg *);
+            togglefullscreen(const Arg *), togglebar(const Arg *), togglelayout(const Arg *),
+            focusmon(const Arg *), tagmon(const Arg *), view(const Arg *), tag(const Arg *);
 
 #include "config.h"
 
@@ -271,6 +271,7 @@ static void applysizehints(Client *c, int *w, int *h) {
 static void setcurrentdesktop(void) {
     setlong(root, net[NetCurrentDesktop], XA_CARDINAL, mons[selmon].tag);
 }
+
 static void updateclientlist(void) {
     int n = 0, total;
     for (int i = 0; i < nmons; i++)
@@ -301,6 +302,11 @@ static void focus(Client *c) {
         if (prophas(c->win, wm[WMProtocols], wm[WMTakeFocus]))
             sendmsg(c, wm[WMTakeFocus]);
         if (c->isfloating || c->isfullscreen) XRaiseWindow(dpy, c->win);
+        else if (m->layout == 1) {
+            XRaiseWindow(dpy, c->win);
+            for (Client *r = m->clients; r; r = r->next)
+                if (visible(r, m) && (r->isfloating || r->isfullscreen)) XRaiseWindow(dpy, r->win);
+        }
     } else {
         XSetInputFocus(dpy, root, RevertToPointerRoot, CurrentTime);
         XDeleteProperty(dpy, root, net[NetActiveWindow]);
@@ -325,9 +331,11 @@ static void resizeclient(Client *c, int x, int y, int w, int h) {
         w = MAX(w, 1); h = MAX(h, 1);
     }
     bw = c->isfullscreen ? 0 : (int)borderpx;
+    if (c->bw != bw) { c->bw = bw; XSetWindowBorderWidth(dpy, c->win, (unsigned int)bw); }
+    if (!c->isfullscreen)
+        XSetWindowBorder(dpy, c->win, (mons[c->mon].sel == c && selmon == c->mon) ? selcol : normcol);
     if (c->x == x && c->y == y && c->w == w && c->h == h && c->bw == bw) return;
     c->x = x; c->y = y; c->w = w; c->h = h;
-    if (c->bw != bw) { c->bw = bw; XSetWindowBorderWidth(dpy, c->win, (unsigned int)bw); }
     XMoveResizeWindow(dpy, c->win, x, y, (unsigned int)w, (unsigned int)h);
     saveclientstate(c);
 }
@@ -341,6 +349,18 @@ static void tile(Monitor *m) {
         n++;
     }
     if (!n) return;
+    if (m->layout == 2) return;
+    if (m->layout == 1) {
+        int cw = m->ww - 2*oh - 2*bw, ch = m->wh - 2*oh - 2*bw;
+        for (Client *c = m->clients; c; c = c->next)
+            if (visible(c, m) && !c->isfloating && !c->isfullscreen)
+                resizeclient(c, m->wx + oh, m->wy + oh, MAX(cw, 1), MAX(ch, 1));
+        if (m->sel && visible(m->sel, m) && !m->sel->isfloating && !m->sel->isfullscreen)
+            XRaiseWindow(dpy, m->sel->win);
+        for (Client *r = m->clients; r; r = r->next)
+            if (visible(r, m) && (r->isfloating || r->isfullscreen)) XRaiseWindow(dpy, r->win);
+        return;
+    }
     mw = n > 1 ? (int)(m->ww * m->mfact) : m->ww;
     sy = m->wy + oh;
     avail = m->wh - 2 * oh;
@@ -370,6 +390,8 @@ static void showhide(Monitor *m) {
             hideclient(c);
         } else if (c->hidden) {
             c->hidden = 0;
+            XSetWindowBorderWidth(dpy, c->win, c->isfullscreen ? 0 : borderpx);
+            XSetWindowBorder(dpy, c->win, (mons[c->mon].sel == c && selmon == c->mon) ? selcol : normcol);
             XMapWindow(dpy, c->win);
             setstate(c, NormalState);
             if (c->isfloating || c->isfullscreen) XRaiseWindow(dpy, c->win);
@@ -486,7 +508,7 @@ static void drawbar(Monitor *m, const char *status) {
     }
     c = (m->sel && m->sel->mon == (int)(m - mons) && visible(m->sel, m)) ? m->sel : NULL;
     {
-        const char *mi = (c && c->isfloating) ? icon_float : icon_tile;
+        const char *mi = m->layout == 1 ? icon_mono : (m->layout == 2 ? icon_float : icon_tile);
         int mw = textw(mi) + 2 * (int)barpad;
         m->modex = x; m->modew = mw;
         fillrect(dr, &selbg_c, x, 0, mw, H);
@@ -523,7 +545,7 @@ static void drawbars(void) {
     int changed;
     if (!xfont) return;
     refreshstatus();
-    snprintf(sig, sizeof(sig), "%d|%s|", showbar, extstatus);
+    snprintf(sig, sizeof(sig), "%d|%d|%s|", showbar, selmon, extstatus);
     for (int i = 0; i < nmons; i++) {
         Monitor *m = &mons[i];
         Client *c = (m->sel && m->sel->mon == i && visible(m->sel, m)) ? m->sel : NULL;
@@ -533,8 +555,8 @@ static void drawbars(void) {
             occ |= cl->tags;
             if (cl->isfullscreen && visible(cl, m)) vfs = 1;
         }
-        snprintf(chunk, sizeof(chunk), "%d,%d,%d,%d,%s|", m->tag, occ,
-                 c ? c->isfloating : 0, vfs, c ? c->name : "");
+        snprintf(chunk, sizeof(chunk), "%d,%d,%d,%d,%d,%s|", m->tag, occ,
+                 c ? c->isfloating : 0, vfs, m->layout, c ? c->name : "");
         strncat(sig, chunk, sizeof(sig) - strlen(sig) - 1);
     }
     savetags();
@@ -927,7 +949,14 @@ static void ondestroynotify(XEvent *e) {
 static void onclientmessage(XEvent *e) {
     XClientMessageEvent *cme = &e->xclient;
     Client *c = wintoclient(cme->window);
-    if (!c || cme->message_type != net[NetWMState]) return;
+    if (!c) return;
+    if (cme->message_type == net[NetActiveWindow]) {
+        if (!visible(c, cmon(c))) return;
+        selmon = c->mon;
+        focus(c);
+        return;
+    }
+    if (cme->message_type != net[NetWMState]) return;
     if ((Atom)cme->data.l[1] != net[NetWMStateFullscreen] &&
         (Atom)cme->data.l[2] != net[NetWMStateFullscreen]) return;
     if (cme->data.l[0] == 1) setfullscreen(c, 1);
@@ -965,12 +994,13 @@ static void onbuttonpress(XEvent *e) {
         if (ev->window != mons[i].barwin) continue;
         if (CLEANMASK(ev->state) != 0 || ev->button != Button1) return;
         if (mons[i].modew && ev->x >= mons[i].modex && ev->x < mons[i].modex + mons[i].modew) {
-            if (selmon != i) { selmon = i; focus(NULL); }
-            togglefloating(NULL);
+            if (selmon != i) { if (mons[selmon].sel) XSetWindowBorder(dpy, mons[selmon].sel->win, normcol); selmon = i; focus(NULL); }
+            togglelayout(NULL);
         } else {
             for (int t = 0; t < 9; t++) {
                 if (mons[i].tagw[t] && ev->x >= mons[i].tagx[t] && ev->x < mons[i].tagx[t] + mons[i].tagw[t]) {
                     Arg a = { .i = t };
+                    if (selmon != i && mons[selmon].sel) XSetWindowBorder(dpy, mons[selmon].sel->win, normcol);
                     selmon = i; view(&a);
                     break;
                 }
@@ -980,7 +1010,7 @@ static void onbuttonpress(XEvent *e) {
     }
     c = wintoclient(ev->window);
     if (!c) return;
-    if (selmon != c->mon) { selmon = c->mon; focus(c); }
+    if (selmon != c->mon) { if (mons[selmon].sel) XSetWindowBorder(dpy, mons[selmon].sel->win, normcol); selmon = c->mon; focus(c); }
     if (CLEANMASK(ev->state) != MOD || (ev->button != Button1 && ev->button != Button3)) {
         focus(c);
         XAllowEvents(dpy, ReplayPointer, CurrentTime);
@@ -1048,8 +1078,8 @@ static void handle(XEvent *e) {
 static Client *dirclient(Monitor *m, Client *cur, int dir, int includefloat) {
     int cx = cur->x + cur->w / 2, cy = cur->y + cur->h / 2;
     int horiz = dir < 2, pos = dir & 1;
-    Client *best = NULL, *fb = NULL;
-    long bestd = 0x7fffffffL, fbd = 0x7fffffffL;
+    Client *best = NULL, *rel = NULL, *wrap = NULL, *fb = NULL;
+    long bestd = 0x7fffffffL, reld = 0x7fffffffL, wrapd = -1, fbd = 0x7fffffffL;
     for (Client *c = m->clients; c; c = c->next) {
         int dx, dy, prim, perp, gap;
         long dist;
@@ -1057,29 +1087,41 @@ static Client *dirclient(Monitor *m, Client *cur, int dir, int includefloat) {
         if (!includefloat && c->isfloating) continue;
         dx = (c->x + c->w / 2) - cx; dy = (c->y + c->h / 2) - cy;
         prim = horiz ? dx : dy; perp = horiz ? dy : dx;
-        if ((pos ? prim > 0 : prim < 0) && ABS(prim) * 2 >= ABS(perp)) {
+        if (pos ? prim > 0 : prim < 0) {
             gap = horiz ? (pos ? c->x - (cur->x + cur->w) : cur->x - (c->x + c->w))
                         : (pos ? c->y - (cur->y + cur->h) : cur->y - (c->y + c->h));
             if (gap < 0) gap = 0;
-            dist = (long)gap * 4L + ABS(perp);
-            if (dist < bestd) { bestd = dist; best = c; }
+            dist = (long)gap * 4L + (long)ABS(perp) * 2L + ABS(prim);
+            if (ABS(prim) * 2 >= ABS(perp) && dist < bestd) { bestd = dist; best = c; }
+            if (dist < reld) { reld = dist; rel = c; }
             continue;
         }
-        if (c->x < cur->x + cur->w && cur->x < c->x + c->w &&
-            c->y < cur->y + cur->h && cur->y < c->y + c->h) {
-            dist = (c->isfloating != cur->isfloating ? 0L : 0x3fffffffL)
-                 + (long)ABS(dx) + ABS(dy);
-            if (dist < fbd) { fbd = dist; fb = c; }
+        if (prim == 0) {
+            dist = (long)ABS(perp);
+            if (c->x < cur->x + cur->w && cur->x < c->x + c->w &&
+                c->y < cur->y + cur->h && cur->y < c->y + c->h &&
+                dist < fbd) { fbd = dist; fb = c; }
+            continue;
         }
+        dist = (long)ABS(prim) * 2L - ABS(perp);
+        if (dist > wrapd) { wrapd = dist; wrap = c; }
     }
-    return best ? best : fb;
+    if (best) return best;
+    if (rel) return rel;
+    if (wrap) return wrap;
+    return fb;
 }
 static void focusdir(const Arg *a) {
     Monitor *m = &mons[selmon];
-    Client *c = m->sel;
-    if (!c) { focus(NULL); return; }
-    Client *n = dirclient(m, c, a->i, 1);
-    if (n) focus(n);
+    Client *c = m->sel, *n;
+    if (!c || !visible(c, m)) { focus(NULL); return; }
+    n = dirclient(m, c, a->i, 1);
+    if (!n) {
+        Arg b = { .i = (a->i == 1 || a->i == 3) ? 1 : -1 };
+        focusnext(&b);
+        return;
+    }
+    focus(n);
 }
 static void focusnext(const Arg *a) {
     Monitor *m = &mons[selmon];
@@ -1228,13 +1270,28 @@ static void togglebar(const Arg *a) {
     lastsig[0] = '\0';
     drawbars();
 }
+static void togglelayout(const Arg *a) {
+    (void)a;
+    Monitor *m = &mons[selmon];
+    m->layout = (m->layout + 1) % 3;
+    arrange(m);
+    focus(NULL);
+    drawbars();
+}
 static void focusmon(const Arg *a) {
-    if (nmons > 1) { selmon = (selmon + a->i + nmons) % nmons; focus(NULL); }
+    Monitor *old;
+    if (nmons <= 1) return;
+    old = &mons[selmon];
+    if (old->sel) XSetWindowBorder(dpy, old->sel->win, normcol);
+    selmon = (selmon + a->i + nmons) % nmons;
+    focus(NULL);
 }
 static void tagmon(const Arg *a) {
     Client *c = mons[selmon].sel;
+    int old, ni;
     if (!c || nmons <= 1) return;
-    int old = selmon, ni = (selmon + a->i + nmons) % nmons;
+    old = selmon; ni = (selmon + a->i + nmons) % nmons;
+    if (mons[old].sel) XSetWindowBorder(dpy, mons[old].sel->win, normcol);
     detach(c);
     c->mon = ni; c->tags = 1 << mons[ni].tag;
     attach(c); selmon = ni;
@@ -1338,17 +1395,6 @@ static void setup(void) {
     setprop(root, net[NetSupported], XA_ATOM, (unsigned char *)net, NetLast);
     setlong(root, net[NetNumberOfDesktops], XA_CARDINAL, 9);
     setcurrentdesktop();
-    {
-        Atom xrootpmap = XInternAtom(dpy, "_XROOTPMAP_ID", True);
-        Atom da; int di; unsigned long n, dl; unsigned char *p = NULL;
-        int has = XGetWindowProperty(dpy, root, xrootpmap, 0, 1, False, XA_PIXMAP,
-                                     &da, &di, &n, &dl, &p) == Success && p && n > 0;
-        if (p) XFree(p);
-        if (!has) {
-            XSetWindowBackground(dpy, root, getcolor(col_bg));
-            XClearWindow(dpy, root);
-        }
-    }
 
     grabkeys();
     XFlush(dpy);
