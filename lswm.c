@@ -489,7 +489,8 @@ static void drawbar(Monitor *m, const char *status) {
 		x += mw;
 	}
 	{
-		int swid = textw(status);
+		const char *st = status[0] ? status : "lswm";
+		int swid = textw(st);
 		int avail = W - x - swid - 2 * (int)barpad;
 		if (c && avail > 0) {
 			char title[128];
@@ -503,7 +504,7 @@ static void drawbar(Monitor *m, const char *status) {
 			drawtext(dr, &status_c, x + (int)barpad, base, title);
 		}
 		{
-			const char *sp = status;
+			const char *sp = st;
 			int maxw = MAX(W - x - (int)barpad, 0);
 			while (sp[0] && textw(sp) > maxw) { sp++; while ((*sp & 0xC0) == 0x80) sp++; }
 			drawtext(dr, &status_c, W - textw(sp) - (int)barpad, base, sp);
@@ -526,7 +527,7 @@ static void drawbars(void) {
 		Monitor *m = &mons[i];
 		int want;
 		if (!m->barwin) continue;
-		want = showbar && !hasfullscreen(m);
+		want = bar && showbar && !hasfullscreen(m);
 		if (want != m->barmapped) {
 			m->barmapped = want;
 			if (want) { XMapWindow(dpy, m->barwin); XLowerWindow(dpy, m->barwin); }
@@ -536,7 +537,7 @@ static void drawbars(void) {
 	}
 }
 static void createbars(void) {
-	if (!xfont) return;
+	if (!xfont || !bar) return;
 	refreshstatus();
 	for (int i = 0; i < nmons; i++) {
 		Monitor *m = &mons[i];
@@ -608,7 +609,7 @@ static void applystruts(void) {
 		m->wh = MAX(m->h - MAX(T[mi], 0) - MAX(B[mi], 0), 100);
 	}
 	free(margins);
-	if (showbar) {
+	if (bar && showbar) {
 		for (int i = 0; i < nmons; i++) {
 			if (bartop) mons[i].wy += bar_h;
 			mons[i].wh -= bar_h;
@@ -1354,6 +1355,7 @@ static void setup(void) {
 	sw = DisplayWidth(dpy, screen);
 	sh = DisplayHeight(dpy, screen);
 	atoms_init(&atoms, dpy);
+	showbar = bar;
 	ipc_path = getenv("LSWM_SOCKET");
 	if (!ipc_path || !*ipc_path) ipc_path = IPC_SOCKET_PATH;
 	if (ipc_init(&ipc, ipc_path) < 0)

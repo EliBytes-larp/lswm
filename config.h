@@ -25,6 +25,8 @@ static const char col_occ[]    = "#fabd2f"; /* Small line under workspaces that 
 
 /* Bar appearance */
 static const char font[]            = "monospace:size=10"; /* Any installed font; e.g. "JetBrainsMono Nerd Font Mono:size=10". */
+static const int bar                = 1;  /* 1 = built-in bar, 0 = no bar at all (e.g. when using external bars like polybar). */
+
 static const int bartop             = 1;                   /* 1 = bar on top, 0 = bar on bottom. */
 static const unsigned int barpad    = 2;                   /* Padding inside the bar. */
 static const unsigned int barborder = 1;                   /* Thickness of the line at the bar's edge. */
