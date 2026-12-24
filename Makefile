@@ -5,16 +5,11 @@ LDLIBS  = -lX11 -lXinerama -lXft
 PREFIX  = /usr/local
 BIN_DIR = $(DESTDIR)$(PREFIX)/bin
 XSESSIONS = $(DESTDIR)/usr/share/xsessions
-ISROOT := $(shell id -u)
-
 WM_SRC = lswm.c wm.c ipc.c
 WM_OBJ = $(WM_SRC:.c=.o)
 DEPS   = $(WM_OBJ:.o=.d) ipc_client.d
 
 all: lswm ipc_client
-ifeq ($(ISROOT),0)
-all: install
-endif
 
 lswm: $(WM_OBJ)
 	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(WM_OBJ) $(LDLIBS)
