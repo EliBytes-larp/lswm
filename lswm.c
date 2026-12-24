@@ -76,7 +76,7 @@ static Cursor defcurs;
 static XftFont *xfont;
 static int bar_h, showbar = 1, statusdirty = 1;
 static char extstatus[128];
-static XftColor barbg_c, barfg_c, selbg_c, selfg_c, title_c, status_c, occ_c;
+static XftColor barbg_c, barfg_c, selbg_c, selfg_c, status_c, occ_c;
 static char **gargv;
 
 static void ipccmd(char *line, char *reply, size_t reply_size);
@@ -315,6 +315,12 @@ static void resizeclient(Client *c, int x, int y, int w, int h) {
 	XMoveResizeWindow(dpy, c->win, x, y, (unsigned int)w, (unsigned int)h);
 	saveclientstate(c);
 }
+static void floatcenter(Client *c, int w, int h) {
+	Monitor *m = cmon(c);
+	int bw2 = 2 * (int)borders.width;
+	resizeclient(c, CLAMP(m->wx + (m->ww - w - bw2) / 2, m->wx, m->wx + m->ww - bw2 - w),
+	             CLAMP(m->wy + (m->wh - h - bw2) / 2, m->wy, m->wy + m->wh - bw2 - h), w, h);
+}
 static void arrange(Monitor *m) {
 	unsigned int n = 0, i = 0;
 	int oh = (int)gappoh, ih = (int)gappih, bw = (int)borders.width;
@@ -494,7 +500,7 @@ static void drawbar(Monitor *m, const char *status) {
 				while (len > 0 && ((unsigned char)title[len] & 0xC0) == 0x80) len--;
 				title[len] = '\0';
 			}
-			drawtext(dr, &title_c, x + (int)barpad, base, title);
+			drawtext(dr, &status_c, x + (int)barpad, base, title);
 		}
 		{
 			const char *sp = status;
@@ -507,17 +513,20 @@ static void drawbar(Monitor *m, const char *status) {
 	  if (bl > 0) fillrect(dr, &selbg_c, 0, bartop ? H - bl : 0, W, bl); }
 	XftDrawDestroy(dr);
 }
+static int hasfullscreen(Monitor *m) {
+	for (Client *cl = m->clients; cl; cl = cl->next)
+		if (cl->isfullscreen && visible(cl, m)) return 1;
+	return 0;
+}
 static void drawbars(void) {
 	if (!xfont) return;
 	refreshstatus();
 	savetags();
 	for (int i = 0; i < nmons; i++) {
 		Monitor *m = &mons[i];
-		int vfs = 0, want;
+		int want;
 		if (!m->barwin) continue;
-		for (Client *cl = m->clients; cl; cl = cl->next)
-			if (cl->isfullscreen && visible(cl, m)) vfs = 1;
-		want = showbar && !vfs;
+		want = showbar && !hasfullscreen(m);
 		if (want != m->barmapped) {
 			m->barmapped = want;
 			if (want) { XMapWindow(dpy, m->barwin); XLowerWindow(dpy, m->barwin); }
@@ -533,7 +542,6 @@ static void createbars(void) {
 		Monitor *m = &mons[i];
 		XSetWindowAttributes wa = {0};
 		int y = bartop ? m->y : m->y + m->h - bar_h;
-		int vfs = 0;
 		if (m->barwin) XDestroyWindow(dpy, m->barwin);
 		wa.override_redirect = True;
 		wa.event_mask = ExposureMask | ButtonPressMask;
@@ -544,9 +552,7 @@ static void createbars(void) {
 		                          CWOverrideRedirect|CWEventMask|CWBackPixel, &wa);
 		m->barmapped = 0; m->modex = m->modew = 0;
 		drawbar(m, extstatus);
-		for (Client *cl = m->clients; cl; cl = cl->next)
-			if (cl->isfullscreen && visible(cl, m)) vfs = 1;
-		if (showbar && !vfs) { m->barmapped = 1; XMapWindow(dpy, m->barwin); XLowerWindow(dpy, m->barwin); }
+		if (showbar && !hasfullscreen(m)) { m->barmapped = 1; XMapWindow(dpy, m->barwin); XLowerWindow(dpy, m->barwin); }
 	}
 }
 static int span_overlaps(long start, long end, int lo, int hi) {
@@ -626,49 +632,41 @@ static void updategeom(void) {
 	XineramaScreenInfo *info = NULL; int n = 0;
 	if (XineramaIsActive(dpy)) info = XineramaQueryScreens(dpy, &n);
 	Monitor *old = mons; int oldn = nmons;
-	int cap = (info && n > 0) ? n : 1;
-	Monitor *nm = ecalloc((size_t)cap, sizeof(Monitor));
+	struct { int x, y, w, h; } *scr = ecalloc((size_t)(n > 0 ? n : 1), sizeof(*scr));
 	int cnt = 0;
 	if (info) {
 		for (int i = 0; i < n; i++) {
-			if (info[i].width <= 0 || info[i].height <= 0) continue;
+			int x = info[i].x_org, y = info[i].y_org, w = info[i].width, h = info[i].height;
+			if (w <= 0 || h <= 0) continue;
+			if (x < 0) { w += x; x = 0; }
+			if (y < 0) { h += y; y = 0; }
+			if (x + w > sw) w = sw - x;
+			if (y + h > sh) h = sh - y;
+			if (w <= 0 || h <= 0) continue;
 			int dup = 0;
 			for (int j = 0; j < cnt; j++)
-				if (nm[j].x == info[i].x_org && nm[j].y == info[i].y_org &&
-				    nm[j].w == info[i].width && nm[j].h == info[i].height) dup = 1;
+				if (scr[j].x == x && scr[j].y == y && scr[j].w == w && scr[j].h == h) dup = 1;
 			if (dup) continue;
-			Monitor *m = &nm[cnt];
-			m->x = info[i].x_org; m->y = info[i].y_org;
-			m->w = info[i].width;  m->h = info[i].height;
-			if (m->x < 0) { m->w += m->x; m->x = 0; }
-			if (m->y < 0) { m->h += m->y; m->y = 0; }
-			if (m->x + m->w > sw) m->w = sw - m->x;
-			if (m->y + m->h > sh) m->h = sh - m->y;
-			if (m->w <= 0 || m->h <= 0) continue;
-			m->wx = m->x; m->wy = m->y; m->ww = m->w; m->wh = m->h;
-			m->tag   = (old && cnt < oldn) ? old[cnt].tag : 0;
-			m->mfact = (old && cnt < oldn) ? old[cnt].mfact : mfact;
-			m->clients = (old && cnt < oldn) ? old[cnt].clients : NULL;
-			m->sel     = (old && cnt < oldn) ? old[cnt].sel : NULL;
-			m->barwin  = (old && cnt < oldn) ? old[cnt].barwin : None;
-			if (old && cnt < oldn)
-				memcpy(m->tagssel, old[cnt].tagssel, sizeof(m->tagssel));
+			scr[cnt].x = x; scr[cnt].y = y; scr[cnt].w = w; scr[cnt].h = h;
 			cnt++;
 		}
 		XFree(info);
 	}
-	if (cnt == 0) {
-		cnt = 1;
-		nm[0].x = nm[0].wx = 0; nm[0].y = nm[0].wy = 0;
-		nm[0].w = nm[0].ww = sw; nm[0].h = nm[0].wh = sh;
-		nm[0].tag = (old && oldn > 0) ? old[0].tag : 0;
-		nm[0].mfact = (old && oldn > 0) ? old[0].mfact : mfact;
-		nm[0].clients = (old && oldn > 0) ? old[0].clients : NULL;
-		nm[0].sel = (old && oldn > 0) ? old[0].sel : NULL;
-		nm[0].barwin = (old && oldn > 0) ? old[0].barwin : None;
-		if (old && oldn > 0)
-			memcpy(nm[0].tagssel, old[0].tagssel, sizeof(nm[0].tagssel));
+	if (cnt == 0) { scr[0].x = scr[0].y = 0; scr[0].w = sw; scr[0].h = sh; cnt = 1; }
+	Monitor *nm = ecalloc((size_t)cnt, sizeof(Monitor));
+	for (int i = 0; i < cnt; i++) {
+		Monitor *m = &nm[i];
+		Monitor *o = (old && i < oldn) ? &old[i] : NULL;
+		m->x = m->wx = scr[i].x; m->y = m->wy = scr[i].y;
+		m->w = m->ww = scr[i].w; m->h = m->wh = scr[i].h;
+		m->tag = o ? o->tag : 0;
+		m->mfact = o ? o->mfact : mfact;
+		m->clients = o ? o->clients : NULL;
+		m->sel = o ? o->sel : NULL;
+		m->barwin = o ? o->barwin : None;
+		if (o) memcpy(m->tagssel, o->tagssel, sizeof(m->tagssel));
 	}
+	free(scr);
 	if (selmon >= cnt) selmon = cnt - 1;
 	if (selmon < 0) selmon = 0;
 	int migrated = 0;
@@ -809,8 +807,7 @@ static void manage(Window w, XWindowAttributes *wa) {
 		applysizehints(c, &cw, &ch);
 		if (cw > m->ww - bw2) cw = m->ww - bw2;
 		if (ch > m->wh - bw2) ch = m->wh - bw2;
-		resizeclient(c, CLAMP(m->wx + (m->ww - cw - bw2) / 2, m->wx, m->wx + m->ww - bw2 - cw),
-		             CLAMP(m->wy + (m->wh - ch - bw2) / 2, m->wy, m->wy + m->wh - bw2 - ch), cw, ch);
+		floatcenter(c, cw, ch);
 		XRaiseWindow(dpy, w);
 	}
 	if (!visible(c, &mons[c->mon])) hideclient(c);
@@ -900,8 +897,7 @@ static void onpropertynotify(XEvent *e) {
 		if (cw > m->ww - bw2) cw = m->ww - bw2;
 		if (ch > m->wh - bw2) ch = m->wh - bw2;
 		c->isfloating = 1;
-		resizeclient(c, m->wx + (m->ww - cw - bw2) / 2,
-		             m->wy + (m->wh - ch - bw2) / 2, cw, ch);
+		floatcenter(c, cw, ch);
 		arrange(m);
 		drawbars();
 	}
@@ -1224,8 +1220,7 @@ static void togglefloating(const Arg *a) {
 		applysizehints(c, &w, &h);
 		if (w > m->ww - bw2) w = m->ww - bw2;
 		if (h > m->wh - bw2) h = m->wh - bw2;
-		resizeclient(c, m->wx + (m->ww - w - bw2) / 2,
-		             m->wy + (m->wh - h - bw2) / 2, w, h);
+		floatcenter(c, w, h);
 		XRaiseWindow(dpy, c->win);
 	}
 	arrange(m);
@@ -1375,7 +1370,6 @@ static void setup(void) {
 		allocxft(&barfg_c, col_fg);
 		allocxft(&selbg_c, col_sel);
 		allocxft(&selfg_c, col_selfg);
-		allocxft(&title_c, col_title);
 		allocxft(&status_c, col_status);
 		allocxft(&occ_c, col_occ);
 	}
@@ -1406,7 +1400,6 @@ static void cleanup(void) {
 		XftColorFree(dpy, vis, cmap, &barfg_c);
 		XftColorFree(dpy, vis, cmap, &selbg_c);
 		XftColorFree(dpy, vis, cmap, &selfg_c);
-		XftColorFree(dpy, vis, cmap, &title_c);
 		XftColorFree(dpy, vis, cmap, &status_c);
 		XftColorFree(dpy, vis, cmap, &occ_c);
 		XftFontClose(dpy, xfont);
