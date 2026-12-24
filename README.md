@@ -27,7 +27,7 @@ cd lswm
 sudo make clean install
 ```
 
-Old Mirror: https://codeberg.org/EliBytes/lswm
+(stable but old) Mirror: https://codeberg.org/EliBytes/lswm
 
 ## Config
 
@@ -65,25 +65,3 @@ If the build fails, your running session stays up.
 
 You can also click the layout icon in the bar to toggle floating.
 Media/brightness keys are in `config.h` too.
-
-## Runtime control (IPC)
-
-lswm listens on `/tmp/lswm.sock`. The bundled `ipc_client` sends
-newline-delimited plain-text commands and prints the reply:
-
-```sh
-ipc_client focus next
-ipc_client focus prev
-ipc_client workspace 3
-ipc_client fullscreen
-ipc_client close
-ipc_client border_width 2
-ipc_client border_color '#fe8019' '#504945'
-ipc_client restart
-ipc_client quit
-```
-
-Replies start with `ok:` or `error:`. lswm listens on `/tmp/lswm.sock` by
-default; set `LSWM_SOCKET` to use a different path for both the WM and the
-client, or pass `-s /path/to.sock` to the client only. The socket is removed on
-exit and stale sockets are cleaned up on startup.
