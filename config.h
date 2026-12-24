@@ -4,48 +4,46 @@
 #include <X11/keysym.h>
 #include <X11/XF86keysym.h>
 
-/* Rename this file to config.h before building. */
-
 /* Window layout */
-static const unsigned int borderpx = 2;   /* Border thickness, in pixels. */
-static const unsigned int gappih   = 6;   /* Gap between tiled windows. */
-static const unsigned int gappoh   = 8;   /* Gap between windows and screen edge. */
+static const unsigned int borderpx = 1;   /* Border thickness, in pixels. */
+static const unsigned int gappih   = 4;   /* Gap between tiled windows. */
+static const unsigned int gappoh   = 6;   /* Gap between windows and screen edge. */
 static const float mfact           = 0.55f; /* Master area size (0.1 to 0.9). */
 
 /* Colors, in "#RRGGBB" hex format. */
 
 /* Borders */
-static const char col_norm[] = "#5f6368"; /* Unfocused window border. */
-static const char col_sel[]  = "#8ab4f8"; /* Focused window border. Also the selected workspace background in the bar. */
+static const char col_norm[] = "#504945"; /* Unfocused window border. */
+static const char col_sel[]  = "#fe8019"; /* Focused window border. Also the selected workspace background in the bar. */
 
 /* Bar */
-static const char col_bg[]     = "#202124"; /* Bar background. */
-static const char col_fg[]     = "#e8eaed"; /* Bar text (workspace indicators). */
-static const char col_selfg[]  = "#202124"; /* Text on the selected workspace. */
-static const char col_status[] = "#8ab4f8"; /* Status text on the right. Also colors the focused window's title text. */
-static const char col_occ[]    = "#f9ab00"; /* Small line under workspaces that have windows. */
+static const char col_bg[]     = "#282828"; /* Bar background. */
+static const char col_fg[]     = "#ebdbb2"; /* Bar text (workspace numbers). */
+static const char col_selfg[]  = "#282828"; /* Text on the selected workspace. */
+static const char col_status[] = "#83a598"; /* Status text on the right. Also colors the focused window's title text. */
+static const char col_occ[]    = "#fabd2f"; /* Small line under workspaces that have windows. */
 
 /* Bar appearance */
 static const char font[]            = "monospace:size=10"; /* Any installed font; e.g. "JetBrainsMono Nerd Font Mono:size=10". */
 static const int bartop             = 1;                   /* 1 = bar on top, 0 = bar on bottom. */
-static const unsigned int barpad    = 3;                   /* Padding inside the bar. */
-static const unsigned int barborder = 2;                   /* Thickness of the line at the bar's edge. */
+static const unsigned int barpad    = 2;                   /* Padding inside the bar. */
+static const unsigned int barborder = 1;                   /* Thickness of the line at the bar's edge. */
 
-/* Bar icons: layout indicator (tile / float / monocle) and workspace markers. */
-static const char icon_tile[]       = "[=]";
+/* Bar icons: layout indicator (tile / float / monocle) and workspace numbers. */
+static const char icon_tile[]       = "[#]";
 static const char icon_float[]      = "[~]";
-static const char icon_mono[]       = "[+]";
-static const char *tagicons[]       = { "●", "●", "●", "●", "●", "●", "●", "●", "●" };
+static const char icon_mono[]       = "[M]";
+static const char *tagicons[]       = { "1", "2", "3", "4", "5", "6", "7", "8", "9" };
 
 /* Commands. Change these to your own programs. Each list ends with NULL. */
 static const char *termcmd[] = { "xterm", NULL };   /* Terminal. */
 static const char *filecmd[] = { "pcmanfm", NULL }; /* File manager. */
-static const char *menucmd[] = { "rofi", "-show", "drun", NULL }; /* App launcher. */
+static const char *menucmd[] = { "dmenu_run", NULL }; /* App launcher. */
 
 /* Media and brightness commands. */
-static const char *volup[]   = { "sh", "-c", "pactl set-sink-volume @DEFAULT_SINK@ +10%", NULL };
-static const char *voldown[] = { "sh", "-c", "pactl set-sink-volume @DEFAULT_SINK@ -10%", NULL };
-static const char *volmute[] = { "sh", "-c", "pactl set-sink-mute @DEFAULT_SINK@ toggle", NULL };
+static const char *volup[]   = { "pactl", "set-sink-volume", "@DEFAULT_SINK@", "+5%", NULL };
+static const char *voldown[] = { "pactl", "set-sink-volume", "@DEFAULT_SINK@", "-5%", NULL };
+static const char *volmute[] = { "pactl", "set-sink-mute", "@DEFAULT_SINK@", "toggle", NULL };
 static const char *brup[]    = { "sh", "-c", "brightnessctl set +5%", NULL };
 static const char *brdown[]  = { "sh", "-c", "brightnessctl set 5%-", NULL };
 
@@ -55,7 +53,7 @@ static const Key keys[] = {
     /* Launch programs */
     { MOD,              XK_Return, spawncmd,         {.v = termcmd} },
     { MOD,              XK_s,      spawncmd,         {.v = menucmd} },
-    { MOD,              XK_w,      spawncmd,         {.v = filecmd} },
+    { MOD|ShiftMask,    XK_b,      spawncmd,         {.v = filecmd} },
 
     /* Close focused window / quit / reload lswm itself */
     { MOD|ShiftMask,    XK_q,      killclient,       {0} },
