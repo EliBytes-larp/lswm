@@ -10,10 +10,11 @@
 #include "lswm.h"
 
 static void usage(const char *prog) {
-	fprintf(stderr, "usage: %s [-s socket] command [args...]\n", prog);
-	fprintf(stderr, "examples: %s focus next\n", prog);
-	fprintf(stderr, "          %s workspace 3\n", prog);
-	fprintf(stderr, "          %s border_color '#ff0000' '#303030'\n", prog);
+	fprintf(stderr, "usage: %s [-s socket] command [args...]\n"
+	                "examples: %s focus next\n"
+	                "          %s workspace 3\n"
+	                "          %s border_color '#ff0000' '#303030'\n",
+	        prog, prog, prog, prog);
 }
 
 static int write_all(int fd, const char *data) {
