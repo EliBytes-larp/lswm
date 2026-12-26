@@ -24,7 +24,7 @@ A lightweight,simple (X11 based) window manager written in C.
 ```sh
 git clone https://github.com/EliBytes-larp/lswm
 cd lswm
-sudo make clean install
+sudo make clean install || doas make clean install
 ```
 
 (stable but old) Mirror: https://codeberg.org/EliBytes/lswm
