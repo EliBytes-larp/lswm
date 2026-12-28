@@ -1,0 +1,4 @@
+*.o
+*.d
+lswm
+ipc_client
