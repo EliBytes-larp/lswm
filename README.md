@@ -1,8 +1,8 @@
 # lswm
 
-Minimal X11 floating/tiling window manager written in C.
+Minimal X11 tiling/floating window manager in C.
 
-## How to Get it
+## Build
 
 ```sh
 git clone https://github.com/EliBytes-larp/lswm
@@ -11,24 +11,27 @@ make
 sudo make clean install
 ```
 
-Dependencies: X11 dev headers/libs (`libX11`, `libXinerama`, `libXft`).
+Dependencies: `libX11`, `libXinerama`, `libXft` headers/libs.
 
 ## Run
 
-- From a display manager: select **lswm** (if you add a session file).
-- From `~/.xinitrc`: `exec lswm`
+- `.xinitrc`: `exec lswm`
+- Or add a desktop session entry for your display manager.
 
 ## Config
 
-Edit `config.h`, then rebuild (`make clean && make`).
+Edit `config.h`, then rebuild:
 
-Defaults:
-- `MOD+Enter` terminal (`xterm`)
-- `MOD+p` launcher (`dmenu_run`)
-- `MOD+j/k` or `MOD+Arrows` focus, `MOD+Shift+Arrows` move, `MOD+Ctrl+Arrows` resize
-- `MOD+Space` toggle floating, `MOD+f` fullscreen
-- `MOD+q` close window, `MOD+Shift+q` quit, `MOD+Shift+r` reload
-- `MOD+b` toggle bar, `MOD+m` tile/monocle layout
-- `MOD+1..9` view workspace, `MOD+Shift+1..9` send window
-- `MOD+,/.` focus monitor, `MOD+Shift+,/.` send to monitor
-- Mouse: `MOD+Button1` move, `MOD+Button3` resize
+```sh
+make clean && make
+```
+
+Defaults (see `config.h`):
+- `Mod+Enter` terminal (`st`), `Mod+s` launcher (`dmenu_run`), `Mod+l` lock (`slock`)
+- `Mod+Arrows` focus, `Mod+Shift+Arrows` move, `Mod+Ctrl+Arrows` resize
+- `Mod+Alt+Left/Right` toggle master side (`masterleft` default in config)
+- `Mod+Space` float, `Mod+f` fullscreen, `Mod+w` tile/monocle, `Mod+b` bar
+- `Mod+1..9` view tag, `Mod+Shift+1..9` send window to tag
+- `Mod+,/.` focus monitor, `Mod+Shift+,/.` send to monitor
+- `Mod+Shift+q` close window, `Mod+r` reload, `Mod+Shift+e` quit
+- Mouse: `Mod+Button1` move floating window, `Mod+Button3` resize
