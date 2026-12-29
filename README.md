@@ -27,7 +27,7 @@ make clean && make
 ```
 
 Defaults (see `config.h`):
-- `Mod+Enter` terminal (`st`), `Mod+s` launcher (`dmenu_run`), `Mod+l` lock (`slock`)
+- `Mod+Enter` terminal (`xterm`), `Mod+s` launcher (`dmenu_run`)
 - `Mod+Arrows` focus, `Mod+Shift+Arrows` move, `Mod+Ctrl+Arrows` resize
 - `Mod+Alt+Left/Right` toggle master side (`masterleft` default in config)
 - `Mod+Space` float, `Mod+f` fullscreen, `Mod+w` tile/monocle, `Mod+b` bar
