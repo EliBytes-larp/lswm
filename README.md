@@ -1,12 +1,12 @@
 # lswm
 
-Small X11 tiling/floating window manager in C.
+A lightweight,simple X11 window manager written in C.
 
 ## Build
 
 ```sh
 make
-sudo make install
+sudo make clean install
 ```
 
 Dependencies: `libX11`, `libXinerama`, `libXft`.
