@@ -1,35 +1,34 @@
 # lswm
 
-Minimal X11 tiling/floating window manager in C.
+Small X11 tiling/floating window manager in C.
 
 ## Build
 
 ```sh
-git clone https://github.com/EliBytes-larp/lswm
-cd lswm
 make
-sudo make clean install
+sudo make install
 ```
 
-Dependencies: `libX11`, `libXinerama`, `libXft` headers/libs.
+Dependencies: `libX11`, `libXinerama`, `libXft`.
+
+Debug build:
+
+```sh
+make debug
+```
 
 ## Run
 
-- `.xinitrc`: `exec lswm`
-- Or add a desktop session entry for your display manager.
+Add `exec lswm` to `.xinitrc`, or add a desktop session entry.
 
 ## Config
 
-Edit `config.h`, then rebuild:
-
-```sh
-make clean && make
-```
+Edit `config.h` and rebuild.
 
 Defaults (see `config.h`):
-- `Mod+Enter` terminal (`xterm`), `Mod+s` launcher (`dmenu_run`)
+- `Mod+Enter` terminal (`xterm`), `Mod+s` launcher (`cast`), `Mod+l` lock (`xlock`)
 - `Mod+Arrows` focus, `Mod+Shift+Arrows` move, `Mod+Ctrl+Arrows` resize
-- `Mod+Alt+Left/Right` toggle master side (`masterleft` default in config)
+- `Mod+Alt+Left/Right` toggle master side
 - `Mod+Space` float, `Mod+f` fullscreen, `Mod+w` tile/monocle, `Mod+b` bar
 - `Mod+1..9` view tag, `Mod+Shift+1..9` send window to tag
 - `Mod+,/.` focus monitor, `Mod+Shift+,/.` send to monitor

@@ -1,15 +1,18 @@
 CC      = cc
-CFLAGS  = -std=c11 -Os -Wall -Wextra -pedantic -Werror -MMD -MP -I/usr/include/freetype2
+CFLAGS  = -std=c11 -O3 -march=native -flto -Wall -Wextra -pedantic -Werror -MMD -MP -I/usr/include/freetype2
+LDFLAGS = -flto
 LDLIBS  = -lX11 -lXinerama -lXft
 PREFIX  = /usr/local
 BIN     = $(DESTDIR)$(PREFIX)/bin
-XSESS   = $(DESTDIR)/usr/share/xsessions
 DEPS    = lswm.d
 
-all: install
+all: build
 build: lswm
+debug: CFLAGS := -std=c11 -Og -g -Wall -Wextra -pedantic -Werror -MMD -MP -I/usr/include/freetype2
+debug: LDFLAGS :=
+debug: clean lswm
 lswm: lswm.o
-	$(CC) $(CFLAGS) -o $@ lswm.o $(LDLIBS)
+	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ lswm.o $(LDLIBS)
 %.o: %.c
 	$(CC) $(CFLAGS) -c -o $@ $<
 install: build
@@ -17,4 +20,4 @@ install: build
 clean:
 	rm -f lswm lswm.o $(DEPS)
 -include $(DEPS)
-.PHONY: all build install clean
+.PHONY: all build debug install clean
