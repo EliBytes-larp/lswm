@@ -36,6 +36,7 @@ static const char *tagicons[]   = { "1", "2", "3", "4", "5", "6", "7", "8", "9" 
 /* Commands (NULL-terminated argv arrays in $PATH) */
 static const char *termcmd[]    = { "xterm", NULL };   /* Terminal emulator */
 static const char *menucmd[]    = { "cast", NULL };    /* App launcher */
+static const char *lockcmd[]    = { "xlock", NULL };   /* Screen Locker */
 static const char *volupcmd[]   = { "pactl", "set-sink-volume", "@DEFAULT_SINK@", "+5%", NULL };  /* Volume up 5% */
 static const char *voldowncmd[] = { "pactl", "set-sink-volume", "@DEFAULT_SINK@", "-5%", NULL };  /* Volume down 5% */
 static const char *volmutecmd[] = { "pactl", "set-sink-mute", "@DEFAULT_SINK@", "toggle", NULL };     /* Toggle audio mute */
@@ -56,6 +57,7 @@ static const Key keys[] = {
 	/* Terminal, app launcher & WM controls */
 	{ MOD,                  XK_Return,              spawncmd,         { .v = termcmd } }, /* Open terminal */
 	{ MOD,                  XK_s,                   spawncmd,         { .v = menucmd } }, /* Open app launcher */
+	{ MOD,                  XK_l,                   spawncmd,         { .v = lockcmd } }, /* Lock Screen */
 	{ MOD|ShiftMask,        XK_q,                   killclient,       { 0 } },            /* Close focused window */
 	{ MOD|ShiftMask,        XK_e,                   quitwm,           { 0 } },            /* Exit window manager */
 	{ MOD,                  XK_r,                   reloadwm,         { 0 } },            /* Reload configuration */
