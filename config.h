@@ -26,6 +26,7 @@ static const char font[] = "monospace:size=10";  /* bar font */
 static const int bar = 1;                        /* show bar (1 = yes, 0 = no) */
 static const int bartop = 1;                     /* bar position (1 = top, 0 = bottom) */
 static const unsigned int barpad = 2;            /* bar text padding */
+static const unsigned int barlinepx = 1;         /* bar accent line thickness (0 = none) */
 static const char *tagicons[] = {"1","2","3","4","5","6","7","8","9"}; /* tag labels */
 
 /* Commands */

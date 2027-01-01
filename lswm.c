@@ -158,15 +158,14 @@ static void savestate(void) {
 	XChangeProperty(dpy,root,nettags,XA_CARDINAL,32,PropModeReplace,(unsigned char*)d,3+TAGS*2);
 }
 static void loadstate(void) {
-	Atom t; int fmt; unsigned long n,left; unsigned char *p=NULL; long d[3+TAGS*2]; int old=0;
+	Atom t; int fmt; unsigned long n,left; unsigned char *p=NULL; long d[3+TAGS*2];
 	if (XGetWindowProperty(dpy,root,nettags,0,3+TAGS*2,False,XA_CARDINAL,&t,&fmt,&n,&left,&p)!=Success||!p) return;
 	if (fmt==32 && n>=2+TAGS*2) {
-		long dn = (long)(n>3+TAGS*2?3+TAGS*2:n); memset(d,0,sizeof(d)); memcpy(d,p,sizeof(long)*(size_t)dn);
-		old = (n < 3+TAGS*2);
+		memset(d,0,sizeof(d)); memcpy(d,p,sizeof(long)*(n>3+TAGS*2?3+TAGS*2:n));
 		if(d[0]>=0&&d[0]<TAGS) mon.tag=(int)d[0];
 		showbarv=d[1]&1; mon.mleft=(d[1]&2)?1:0;
-		if(!old) savesel=(Window)d[2];
-		{ int off=old?2:3; for(int i=0;i<TAGS && (unsigned long)(off+TAGS+i)<n;i++){ if(d[off+i]==0||d[off+i]==1) mon.layouts[i]=(int)d[off+i]; int mf=(int)d[off+TAGS+i]; if(mf>=10&&mf<=90) mon.mfacts[i]=mf/100.0f; } }
+		if(n>=3+TAGS*2) savesel=(Window)d[2];
+		{ int off=n>=3+TAGS*2?3:2; for(int i=0;i<TAGS && (unsigned long)(off+TAGS+i)<n;i++){ if(d[off+i]==0||d[off+i]==1) mon.layouts[i]=(int)d[off+i]; int mf=(int)d[off+TAGS+i]; if(mf>=10&&mf<=90) mon.mfacts[i]=mf/100.0f; } }
 	}
 	XFree(p);
 }
@@ -262,7 +261,7 @@ static void drawbar(void) {
 		XGlyphInfo e2; XftTextExtentsUtf8(dpy, xfont, (const XftChar8 *)sp, (int)strlen(sp), &e2);
 		XftDrawStringUtf8(dr, &cstatus, xfont, W - (int)e2.xOff - (int)barpad, base, (const XftChar8 *)sp, (int)strlen(sp));
 	}
-	{ int bl = H > 0 ? 1 : 0; if (bl) XftDrawRect(dr, &caccent, 0, bartop ? H - bl : 0, (unsigned int)W, (unsigned int)bl); }
+	{ int bl = MIN((int)barlinepx, H); if (bl > 0) XftDrawRect(dr, &caccent, 0, bartop ? H - bl : 0, (unsigned int)W, (unsigned int)bl); }
 	XCopyArea(dpy, mon.pix, mon.barwin, mon.gc, 0, 0, (unsigned int)W, (unsigned int)H, 0, 0);
 	XftDrawDestroy(dr);
 }
