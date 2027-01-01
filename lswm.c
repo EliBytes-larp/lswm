@@ -241,7 +241,7 @@ static void drawbar(void) {
 		x += tw;
 	}
 	{
-		const char *mi = (mon.sel && mon.sel->floating) ? "[~]" : (mon.layouts[mon.tag] == 1 ? "[=]" : "[#]");
+		const char *mi = (mon.sel && mon.sel->floating) ? layout_float : (mon.layouts[mon.tag] == 1 ? layout_mono : layout_tile);
 		XGlyphInfo e; XftTextExtentsUtf8(dpy, xfont, (const XftChar8 *)mi, (int)strlen(mi), &e); int mw = (int)e.xOff + 2 * (int)barpad;
 		mon.modex = x; mon.modew = mw;
 		XftDrawRect(dr, &cselbg, x, 0, (unsigned int)mw, (unsigned int)H);
@@ -562,7 +562,7 @@ static void setup(void) {
 	loadstate();
 	{ XColor c; Colormap cm = DefaultColormap(dpy, screen); if (XParseColor(dpy, cm, col_border_sel, &c) && XAllocColor(dpy, cm, &c)) bsel = c.pixel; else bsel = WhitePixel(dpy, screen); if (XParseColor(dpy, cm, col_border_norm, &c) && XAllocColor(dpy, cm, &c)) bnorm = c.pixel; else bnorm = BlackPixel(dpy, screen); }
 	cur = XCreateFontCursor(dpy, XC_left_ptr); XDefineCursor(dpy, root, cur);
-	if (bar) { xfont = font[0] ? XftFontOpenName(dpy, screen, font) : NULL; if (!xfont) xfont = XftFontOpenName(dpy, screen, "monospace"); if (!xfont) xfont = XftFontOpenName(dpy, screen, "fixed"); }
+	if (bar) { xfont = font[0] ? XftFontOpenName(dpy, screen, font) : NULL; if (!xfont) xfont = XftFontOpenName(dpy, screen, font_fallback1); if (!xfont) xfont = XftFontOpenName(dpy, screen, font_fallback2); }
 	if (xfont) {
 		barh = xfont->ascent + xfont->descent + 2 * (int)barpad + (int)barlinepx;
 		Visual *vis = DefaultVisual(dpy, screen); Colormap cm = DefaultColormap(dpy, screen);

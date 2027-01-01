@@ -23,11 +23,16 @@ static const char col_accent[]      = "#5f87af"; /* bar accent line/indicator */
 
 /* Bar */
 static const char font[] = "monospace:size=10";  /* bar font */
+static const char font_fallback1[] = "monospace"; /* fallback font 1 */
+static const char font_fallback2[] = "fixed";     /* fallback font 2 */
 static const int bar = 1;                        /* show bar (1 = yes, 0 = no) */
 static const int bartop = 1;                     /* bar position (1 = top, 0 = bottom) */
 static const unsigned int barpad = 2;            /* bar text padding */
 static const unsigned int barlinepx = 1;         /* bar accent line thickness (0 = none) */
 static const char *tagicons[] = {"1","2","3","4","5","6","7","8","9"}; /* tag labels */
+static const char layout_tile[] = "[#]";  /* tiled layout icon */
+static const char layout_mono[] = "[=]";  /* monocle layout icon */
+static const char layout_float[] = "[~]"; /* floating layout icon */
 
 /* Commands */
 static const char *termcmd[] = {"xterm", NULL}; /* terminal */
