@@ -1,6 +1,6 @@
 # lswm
 
-A lightweight,simple X11 window manager written in C.
+A lightweight, simple X11 window manager written in C.
 
 ## Features
 
@@ -31,17 +31,20 @@ sudo make clean install
 ```
 
 ## Run
-````
-Add to "exec lswm" `~/.xinitrc`:
+
+Add `exec lswm` to `~/.xinitrc`:
+
+```sh
+exec lswm
+```
 
 Or run it from an X session/startup script as your window manager.
-```
 
 ## Configuration
 
-Settings live in `config.h` (appearance, commands, bar, keybinds etc.). After editing:
+Settings live in `config.h` (appearance, commands, bar, keybinds, etc.). After editing:
 
-```
+```sh
 sudo make clean install
 ```
 
@@ -49,23 +52,23 @@ sudo make clean install
 
 `Mod` is Super.
 
-- `Mod+Enter` terminal
-- `Mod+s` launcher
-- `Mod+l` lock
-- `Mod+Shift+q` close window
-- `Mod+Shift+e` quit
-- `Mod+r` reload
-- `Mod+Arrow keys` focus
-- `Mod+Shift+Arrow keys` move window
-- `Mod+Ctrl+Arrow keys` resize
-- `Mod+Alt+Left/Right` move master side
-- `Mod+Space` toggle floating
-- `Mod+f` toggle fullscreen
-- `Mod+b` toggle bar
-- `Mod+w` toggle layout
-- `Mod+1..9` view tag
-- `Mod+Shift+1..9` move window to tag
-- `Mod+Button1` / `Mod+Button3` move/resize floating window
+- `Mod+Enter` — terminal
+- `Mod+s` — launcher
+- `Mod+l` — lock
+- `Mod+Shift+q` — close window
+- `Mod+Shift+e` — quit
+- `Mod+r` — reload
+- `Mod+Arrow keys` — focus
+- `Mod+Shift+Arrow keys` — move window
+- `Mod+Ctrl+Arrow keys` — resize
+- `Mod+Alt+Left/Right` — move master side
+- `Mod+Space` — toggle floating
+- `Mod+f` — toggle fullscreen
+- `Mod+b` — toggle bar
+- `Mod+w` — toggle layout
+- `Mod+1..9` — view tag
+- `Mod+Shift+1..9` — move window to tag
+- `Mod+Button1` / `Mod+Button3` — move/resize floating window
 
 ## Notes
 
