@@ -1,104 +1,85 @@
 #ifndef CONFIG_H
 #define CONFIG_H
-
 #include <X11/XF86keysym.h>
 #include <X11/keysym.h>
 
-/* Appearance & Layout */
-static const unsigned int borderpx   = 1;     /* Window border px (0 = none) */
-static const unsigned int gappih     = 4;     /* Inner gap between windows */
-static const unsigned int gappoh     = 8;     /* Outer gap at screen edges */
-static const float        mfact      = 0.55f; /* Master area ratio (0.1..0.9) */
-static const int          masterleft = 1;     /* 1 = master left, 0 = right */
-static const int          hoverfocus = 1;     /* 1 = focus on hover, 0 = click */
+/* Appearance */
+static const unsigned int borderpx = 1;   /* border width in px (0 = none) */
+static const unsigned int gappih = 4;     /* gap between windows */
+static const unsigned int gappoh = 8;     /* gap at screen edge */
+static const float mfact = 0.55f;         /* master area size */
+static const int masterleft = 1;          /* master side (1 = left, 0 = right) */
+static const int hoverfocus = 1;          /* focus follows mouse (1 = on, 0 = off) */
 
-/* Colors (#RRGGBB) */
-static const char col_norm[]   = "#3a3a3a";   /* Unfocused border */
-static const char col_sel[]    = "#5f87af";   /* Focused border & active tag bg */
-static const char col_bg[]     = "#1c1c1c";   /* Bar background */
-static const char col_fg[]     = "#bcbcbc";   /* Normal bar text */
-static const char col_selfg[]  = "#eeeeee";   /* Selected tag & layout icon fg */
-static const char col_status[] = "#9e9e9e";   /* Window title & status text */
-static const char col_occ[]    = "#6c6c6c";   /* Occupied (unselected) tag indicator */
+/* Colors */
+static const char col_norm[] = "#444444";  /* unfocused border */
+static const char col_sel[]  = "#5f87af";  /* focused border/accent */
+static const char col_bg[]   = "#1c1c1c";  /* bar background */
+static const char col_fg[]   = "#999999";  /* bar text */
+static const char col_selfg[] = "#ffffff"; /* selected tag text */
+static const char col_status[] = "#777777";/* status/title text */
 
-/* Bar & Tags */
-static const char         font[]      = "monospace:size=10";
-static const int          bar         = 1;    /* 1 = show built-in bar, 0 = hide */
-static const int          bartop      = 1;    /* 1 = top edge, 0 = bottom edge */
-static const unsigned int barpad      = 2;    /* Horizontal cell/text padding */
-static const unsigned int barborder   = 1;    /* Accent border thickness */
+/* Bar */
+static const char font[] = "monospace:size=10";  /* bar font */
+static const int bar = 1;                        /* show bar (1 = yes, 0 = no) */
+static const int bartop = 1;                     /* bar position (1 = top, 0 = bottom) */
+static const unsigned int barpad = 2;            /* bar text padding */
+static const char *tagicons[] = {"1","2","3","4","5","6","7","8","9"}; /* tag labels */
 
-static const char  icon_tile[]  = "[#]";      /* Tiled layout label */
-static const char  icon_float[] = "[~]";      /* Floating layout label */
-static const char  icon_mono[]  = "[=]";      /* Monocle layout label */
-static const char *tagicons[]   = { "1", "2", "3", "4", "5", "6", "7", "8", "9" };
+/* Commands */
+static const char *termcmd[] = {"xterm", NULL}; /* terminal */
+static const char *menucmd[] = {"cast", NULL};  /* launcher */
+static const char *lockcmd[] = {"xlock", NULL}; /* lock screen */
+static const char *volupcmd[] = {"pactl","set-sink-volume","@DEFAULT_SINK@","+5%",NULL};        /* volume up */
+static const char *voldowncmd[] = {"pactl","set-sink-volume","@DEFAULT_SINK@","-5%",NULL};      /* volume down */
+static const char *volmutecmd[] = {"pactl","set-sink-mute","@DEFAULT_SINK@","toggle",NULL};     /* mute output */
+static const char *micmutecmd[] = {"pactl","set-source-mute","@DEFAULT_SOURCE@","toggle",NULL}; /* mute mic */
+static const char *brupcmd[] = {"brightnessctl","set","5%+",NULL};   /* brightness up */
+static const char *brdowncmd[] = {"brightnessctl","set","5%-",NULL}; /* brightness down */
 
-/* Commands (NULL-terminated argv arrays in $PATH) */
-static const char *termcmd[]    = { "xterm", NULL };   /* Terminal emulator */
-static const char *menucmd[]    = { "cast", NULL };    /* App launcher */
-static const char *lockcmd[]    = { "xlock", NULL };   /* Screen Locker */
-static const char *volupcmd[]   = { "pactl", "set-sink-volume", "@DEFAULT_SINK@", "+5%", NULL };  /* Volume up 5% */
-static const char *voldowncmd[] = { "pactl", "set-sink-volume", "@DEFAULT_SINK@", "-5%", NULL };  /* Volume down 5% */
-static const char *volmutecmd[] = { "pactl", "set-sink-mute", "@DEFAULT_SINK@", "toggle", NULL };     /* Toggle audio mute */
-static const char *micmutecmd[] = { "pactl", "set-source-mute", "@DEFAULT_SOURCE@", "toggle", NULL }; /* Toggle mic mute */
-static const char *brupcmd[]    = { "brightnessctl", "set", "5%+", NULL };  /* Brightness up 5% */
-static const char *brdowncmd[]  = { "brightnessctl", "set", "5%-", NULL };  /* Brightness down 5% */
-
-/* Keybindings */
-/* MOD: Mod4Mask = Super/Win, Mod1Mask = Alt */
-/* Directions (.i): 0 = left, 1 = right, 2 = up, 3 = down */
+/* Keybinds */
 #define MOD Mod4Mask
-#define TAGKEYS(KEY,TAG) \
-	{ MOD,           KEY, view, { .i = TAG } }, \
-	{ MOD|ShiftMask, KEY, tag,  { .i = TAG } }
+#define TAGKEYS(K,T) {MOD,K,view,{.i=T}},{MOD|ShiftMask,K,tag,{.i=T}}
 
 static const Key keys[] = {
-	/* modifier             key                     function          argument */
-	/* Terminal, app launcher & WM controls */
-	{ MOD,                  XK_Return,              spawncmd,         { .v = termcmd } }, /* Open terminal */
-	{ MOD,                  XK_s,                   spawncmd,         { .v = menucmd } }, /* Open app launcher */
-	{ MOD,                  XK_l,                   spawncmd,         { .v = lockcmd } }, /* Lock Screen */
-	{ MOD|ShiftMask,        XK_q,                   killclient,       { 0 } },            /* Close focused window */
-	{ MOD|ShiftMask,        XK_e,                   quitwm,           { 0 } },            /* Exit window manager */
-	{ MOD,                  XK_r,                   reloadwm,         { 0 } },            /* Reload configuration */
+	{MOD, XK_Return, spawncmd, {.v = termcmd}},
+	{MOD, XK_s,      spawncmd, {.v = menucmd}},
+	{MOD, XK_l,      spawncmd, {.v = lockcmd}},
 
-	/* Focus, move & resize */
-	{ MOD,                  XK_Left,                focusdir,         { .i = 0 } },
-	{ MOD,                  XK_Right,               focusdir,         { .i = 1 } },
-	{ MOD,                  XK_Up,                  focusdir,         { .i = 2 } },
-	{ MOD,                  XK_Down,                focusdir,         { .i = 3 } },
-	{ MOD|ShiftMask,        XK_Left,                movewindir,       { .i = 0 } },
-	{ MOD|ShiftMask,        XK_Right,               movewindir,       { .i = 1 } },
-	{ MOD|ShiftMask,        XK_Up,                  movewindir,       { .i = 2 } },
-	{ MOD|ShiftMask,        XK_Down,                movewindir,       { .i = 3 } },
-	{ MOD|ControlMask,      XK_Left,                resizewin,        { .i = 0 } },
-	{ MOD|ControlMask,      XK_Right,               resizewin,        { .i = 1 } },
-	{ MOD|ControlMask,      XK_Up,                  resizewin,        { .i = 2 } },
-	{ MOD|ControlMask,      XK_Down,                resizewin,        { .i = 3 } },
-	{ MOD|Mod1Mask,         XK_Left,                togglemaster,     { 0 } },
-	{ MOD|Mod1Mask,         XK_Right,               togglemaster,     { 0 } },
+	{MOD|ShiftMask, XK_q, killclient, {0}},
+	{MOD|ShiftMask, XK_e, quitwm,     {0}},
+	{MOD,           XK_r, reloadwm,   {0}},
 
-	/* Layout & window state */
-	{ MOD,                  XK_space,               togglefloating,   { 0 } },
-	{ MOD,                  XK_f,                   togglefullscreen, { 0 } },
-	{ MOD,                  XK_b,                   togglebar,        { 0 } },
-	{ MOD,                  XK_w,                   togglelayout,     { 0 } },
+	{MOD, XK_Left,  focusdir, {.i = 0}},
+	{MOD, XK_Right, focusdir, {.i = 1}},
+	{MOD, XK_Up,    focusdir, {.i = 2}},
+	{MOD, XK_Down,  focusdir, {.i = 3}},
 
-	/* Multi-monitor */
-	{ MOD,                  XK_comma,               focusmon,         { .i = -1 } },
-	{ MOD,                  XK_period,              focusmon,         { .i = +1 } },
-	{ MOD|ShiftMask,        XK_comma,               tagmon,           { .i = -1 } },
-	{ MOD|ShiftMask,        XK_period,              tagmon,           { .i = +1 } },
+	{MOD|ShiftMask, XK_Left,  movewindir, {.i = 0}},
+	{MOD|ShiftMask, XK_Right, movewindir, {.i = 1}},
+	{MOD|ShiftMask, XK_Up,    movewindir, {.i = 2}},
+	{MOD|ShiftMask, XK_Down,  movewindir, {.i = 3}},
 
-	/* Hardware media & brightness */
-	{ 0,                    XF86XK_AudioRaiseVolume,  spawncmd,       { .v = volupcmd } },
-	{ 0,                    XF86XK_AudioLowerVolume,  spawncmd,       { .v = voldowncmd } },
-	{ 0,                    XF86XK_AudioMute,         spawncmd,       { .v = volmutecmd } },
-	{ 0,                    XF86XK_AudioMicMute,      spawncmd,       { .v = micmutecmd } },
-	{ 0,                    XF86XK_MonBrightnessUp,   spawncmd,       { .v = brupcmd } },
-	{ 0,                    XF86XK_MonBrightnessDown, spawncmd,       { .v = brdowncmd } },
+	{MOD|ControlMask, XK_Left,  resizewin, {.i = 0}},
+	{MOD|ControlMask, XK_Right, resizewin, {.i = 1}},
+	{MOD|ControlMask, XK_Up,    resizewin, {.i = 2}},
+	{MOD|ControlMask, XK_Down,  resizewin, {.i = 3}},
 
-	/* Workspaces (view = switch tag, Shift+view = move window to tag) */
+	{MOD|Mod1Mask, XK_Left,  togglemaster, {0}},
+	{MOD|Mod1Mask, XK_Right, togglemaster, {0}},
+
+	{MOD, XK_space, togglefloating,   {0}},
+	{MOD, XK_f,     togglefullscreen, {0}},
+	{MOD, XK_b,     togglebar,        {0}},
+	{MOD, XK_w,     togglelayout,     {0}},
+
+	{0, XF86XK_AudioRaiseVolume,  spawncmd, {.v = volupcmd}},
+	{0, XF86XK_AudioLowerVolume,  spawncmd, {.v = voldowncmd}},
+	{0, XF86XK_AudioMute,         spawncmd, {.v = volmutecmd}},
+	{0, XF86XK_AudioMicMute,      spawncmd, {.v = micmutecmd}},
+	{0, XF86XK_MonBrightnessUp,   spawncmd, {.v = brupcmd}},
+	{0, XF86XK_MonBrightnessDown, spawncmd, {.v = brdowncmd}},
+
 	TAGKEYS(XK_1, 0),
 	TAGKEYS(XK_2, 1),
 	TAGKEYS(XK_3, 2),
@@ -109,5 +90,4 @@ static const Key keys[] = {
 	TAGKEYS(XK_8, 7),
 	TAGKEYS(XK_9, 8),
 };
-
 #endif
