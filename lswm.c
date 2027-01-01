@@ -27,7 +27,7 @@ typedef struct { Atom net[NetLast], wm[WmLast], utf8; } Atoms;
 
 typedef union { int i; const char **v; } Arg;
 typedef struct Client Client;
-struct Client { int x,y,w,h,oldx,oldy,oldw,oldh,bw,tag,vw,hidden,floating,fullscreen,oldfloating,ignore_unmap; long close_deadline; Window win; char name[128]; Client *next; };
+struct Client { int x,y,w,h,oldx,oldy,oldw,oldh,bw,tag,vw,order,hidden,floating,fullscreen,oldfloating,ignore_unmap; long close_deadline; Window win; char name[128]; Client *next; };
 typedef struct { int x,y,w,h,wx,wy,ww,wh,tag,barmapped,tagx[TAGS],tagw[TAGS],modex,modew; float mfacts[TAGS]; int layouts[TAGS],mleft; Client *clients,*sel,*tagsel[TAGS]; Window barwin; Pixmap pix; GC gc; } Monitor;
 typedef struct { unsigned int mod; KeySym keysym; void (*func)(const Arg *); Arg arg; } Key;
 
@@ -57,10 +57,10 @@ static unsigned long bnorm, bsel;
 static Monitor mon;
 static Cursor cur;
 static XftFont *xfont;
-static XftColor cbg, cfg, cselbg, cselfg, cstatus;
+static XftColor cbg, cfg, cselbg, cselfg, cstatus, caccent;
 static char status[128];
 
-static Window lockwin = None;
+static Window lockwin = None, savesel = None;
 static void (*handlers[LASTEvent])(XEvent *);
 
 static void die(const char *m) { fprintf(stderr, "lswm: %s\n", m); exit(1); }
@@ -139,35 +139,45 @@ static void updateclientlist(void) {
 	if (!n) delprop(root, A.net[NetClientList]); else XChangeProperty(dpy, root, A.net[NetClientList], XA_WINDOW, 32, PropModeReplace, (unsigned char *)wins, n);
 }
 static void saveclient(Client *c) {
-	long d[11]={c->tag,c->x,c->y,c->w,c->h,c->oldx,c->oldy,c->oldw,c->oldh,(c->floating?1:0)|(c->fullscreen?2:0)|(c->oldfloating?4:0),c->vw};
-	XChangeProperty(dpy,c->win,netstate,XA_CARDINAL,32,PropModeReplace,(unsigned char*)d,11);
+	int ord=0; for(Client *p=mon.clients;p;p=p->next){ if(p==c) break; ord++; }
+	long d[12]={c->tag,c->x,c->y,c->w,c->h,c->oldx,c->oldy,c->oldw,c->oldh,(c->floating?1:0)|(c->fullscreen?2:0)|(c->oldfloating?4:0),c->vw,ord};
+	XChangeProperty(dpy,c->win,netstate,XA_CARDINAL,32,PropModeReplace,(unsigned char*)d,12);
 }
 static int loadclient(Client *c) {
-	Atom t; int fmt; unsigned long n,left; unsigned char *p=NULL; long d[11];
-	if (XGetWindowProperty(dpy,c->win,netstate,0,11,False,XA_CARDINAL,&t,&fmt,&n,&left,&p)!=Success||!p) return 0;
+	Atom t; int fmt; unsigned long n,left; unsigned char *p=NULL; long d[12];
+	if (XGetWindowProperty(dpy,c->win,netstate,0,12,False,XA_CARDINAL,&t,&fmt,&n,&left,&p)!=Success||!p) return 0;
 	if (fmt!=32||n<11) { XFree(p); return 0; }
-	memcpy(d,p,sizeof(d)); XFree(p);
-	if (d[0]>=0&&d[0]<TAGS) c->tag=(int)d[0];
-	c->x=(int)d[1]; c->y=(int)d[2]; c->w=(int)d[3]; c->h=(int)d[4];
-	c->oldx=(int)d[5]; c->oldy=(int)d[6]; c->oldw=(int)d[7]; c->oldh=(int)d[8];
-	c->floating=(d[9]&1)!=0; c->fullscreen=(d[9]&2)!=0; c->oldfloating=(d[9]&4)!=0;
-	c->vw=(d[10]>=40&&d[10]<=250)?(int)d[10]:100; return 1;
+	memset(d,0,sizeof(d)); memcpy(d,p,sizeof(long)*(n>12?12:n)); XFree(p);
+	if(d[0]>=0&&d[0]<TAGS) c->tag=(int)d[0];
+	c->x=(int)d[1]; c->y=(int)d[2]; c->w=(int)d[3]; c->h=(int)d[4]; c->oldx=(int)d[5]; c->oldy=(int)d[6]; c->oldw=(int)d[7]; c->oldh=(int)d[8];
+	c->floating=(d[9]&1)!=0; c->fullscreen=(d[9]&2)!=0; c->oldfloating=(d[9]&4)!=0; c->vw=(d[10]>=40&&d[10]<=250)?(int)d[10]:100; c->order=(n>=12)?(int)d[11]:0; return 1;
 }
 static void savestate(void) {
-	long d[2+TAGS*2]; d[0]=mon.tag; d[1]=showbarv|(mon.mleft<<1);
-	for(int i=0;i<TAGS;i++){ d[2+i]=mon.layouts[i]; d[2+TAGS+i]=(long)(mon.mfacts[i]*100); }
-	XChangeProperty(dpy,root,nettags,XA_CARDINAL,32,PropModeReplace,(unsigned char*)d,2+TAGS*2);
+	long d[3+TAGS*2]; d[0]=mon.tag; d[1]=showbarv|(mon.mleft<<1); d[2]=mon.sel?(long)mon.sel->win:0;
+	for(int i=0;i<TAGS;i++){ d[3+i]=mon.layouts[i]; d[3+TAGS+i]=(long)(mon.mfacts[i]*100); }
+	XChangeProperty(dpy,root,nettags,XA_CARDINAL,32,PropModeReplace,(unsigned char*)d,3+TAGS*2);
 }
 static void loadstate(void) {
-	Atom t; int fmt; unsigned long n,left; unsigned char *p=NULL; long d[2+TAGS*2];
-	if (XGetWindowProperty(dpy,root,nettags,0,2+TAGS*2,False,XA_CARDINAL,&t,&fmt,&n,&left,&p)!=Success||!p) return;
-	if (fmt==32 && n>=2+TAGS*2) { memcpy(d,p,sizeof(d)); if(d[0]>=0&&d[0]<TAGS) mon.tag=(int)d[0]; showbarv=d[1]&1; mon.mleft=(d[1]&2)?1:0;
-		for(int i=0;i<TAGS;i++){ if(d[2+i]==0||d[2+i]==1) mon.layouts[i]=(int)d[2+i]; int mf=(int)d[2+TAGS+i]; if(mf>=10&&mf<=90) mon.mfacts[i]=mf/100.0f; } }
+	Atom t; int fmt; unsigned long n,left; unsigned char *p=NULL; long d[3+TAGS*2]; int old=0;
+	if (XGetWindowProperty(dpy,root,nettags,0,3+TAGS*2,False,XA_CARDINAL,&t,&fmt,&n,&left,&p)!=Success||!p) return;
+	if (fmt==32 && n>=2+TAGS*2) {
+		long dn = (long)(n>3+TAGS*2?3+TAGS*2:n); memset(d,0,sizeof(d)); memcpy(d,p,sizeof(long)*(size_t)dn);
+		old = (n < 3+TAGS*2);
+		if(d[0]>=0&&d[0]<TAGS) mon.tag=(int)d[0];
+		showbarv=d[1]&1; mon.mleft=(d[1]&2)?1:0;
+		if(!old) savesel=(Window)d[2];
+		{ int off=old?2:3; for(int i=0;i<TAGS && (unsigned long)(off+TAGS+i)<n;i++){ if(d[off+i]==0||d[off+i]==1) mon.layouts[i]=(int)d[off+i]; int mf=(int)d[off+TAGS+i]; if(mf>=10&&mf<=90) mon.mfacts[i]=mf/100.0f; } }
+	}
 	XFree(p);
 }
 static void attach(Client *c) { c->next = mon.clients; mon.clients = c; }
 static void detach(Client *c) { Client **tc = &mon.clients; while (*tc && *tc != c) tc = &(*tc)->next; if (*tc) *tc = c->next; c->next = NULL; }
 static void unsel(Client *c) { if (mon.sel == c) mon.sel = NULL; for (int i = 0; i < TAGS; i++) if (mon.tagsel[i] == c) mon.tagsel[i] = NULL; }
+static void sortclients(void){
+	Client *sorted=NULL,*c=mon.clients;
+	while(c){ Client *n=c->next,**p=&sorted; while(*p && (*p)->order<=c->order) p=&(*p)->next; c->next=*p; *p=c; c=n; }
+	mon.clients=sorted;
+}
 static void hideclient(Client *c) { if (c->hidden) return; c->hidden = 1; c->ignore_unmap++; XUnmapWindow(dpy, c->win); setwmstate(c->win, IconicState); }
 
 static void sizehints(Client *c, int *w, int *h) {
@@ -227,7 +237,7 @@ static void drawbar(void) {
 		int tw = MAX(gw + 2 * (int)barpad, H);
 		mon.tagx[i] = x; mon.tagw[i] = tw;
 		if (i == mon.tag) XftDrawRect(dr, &cselbg, x, 0, (unsigned int)tw, (unsigned int)H);
-		else if (occ) { int oh = MIN(2, H); XftDrawRect(dr, &cselbg, x, bartop ? 0 : H - oh, (unsigned int)tw, (unsigned int)oh); }
+		else if (occ) { int oh = MIN(2, H); XftDrawRect(dr, &caccent, x, bartop ? 0 : H - oh, (unsigned int)tw, (unsigned int)oh); }
 		XftDrawStringUtf8(dr, i == mon.tag ? &cselfg : &cfg, xfont, x + (tw - gw) / 2, base, (const XftChar8 *)tagicons[i], (int)strlen(tagicons[i]));
 		x += tw;
 	}
@@ -252,7 +262,7 @@ static void drawbar(void) {
 		XGlyphInfo e2; XftTextExtentsUtf8(dpy, xfont, (const XftChar8 *)sp, (int)strlen(sp), &e2);
 		XftDrawStringUtf8(dr, &cstatus, xfont, W - (int)e2.xOff - (int)barpad, base, (const XftChar8 *)sp, (int)strlen(sp));
 	}
-	{ int bl = H > 0 ? 1 : 0; if (bl) XftDrawRect(dr, &cselbg, 0, bartop ? H - bl : 0, (unsigned int)W, (unsigned int)bl); }
+	{ int bl = H > 0 ? 1 : 0; if (bl) XftDrawRect(dr, &caccent, 0, bartop ? H - bl : 0, (unsigned int)W, (unsigned int)bl); }
 	XCopyArea(dpy, mon.pix, mon.barwin, mon.gc, 0, 0, (unsigned int)W, (unsigned int)H, 0, 0);
 	XftDrawDestroy(dr);
 }
@@ -551,15 +561,15 @@ static void setup(void) {
 	mon.x = 0; mon.y = 0; mon.w = sw; mon.h = sh; mon.tag = 0; mon.mleft = masterleft;
 	for (int i = 0; i < TAGS; i++) { mon.layouts[i] = 0; mon.mfacts[i] = mfact; }
 	loadstate();
-	{ XColor c; Colormap cm = DefaultColormap(dpy, screen); if (XParseColor(dpy, cm, col_sel, &c) && XAllocColor(dpy, cm, &c)) bsel = c.pixel; else bsel = WhitePixel(dpy, screen); if (XParseColor(dpy, cm, col_norm, &c) && XAllocColor(dpy, cm, &c)) bnorm = c.pixel; else bnorm = BlackPixel(dpy, screen); }
+	{ XColor c; Colormap cm = DefaultColormap(dpy, screen); if (XParseColor(dpy, cm, col_border_sel, &c) && XAllocColor(dpy, cm, &c)) bsel = c.pixel; else bsel = WhitePixel(dpy, screen); if (XParseColor(dpy, cm, col_border_norm, &c) && XAllocColor(dpy, cm, &c)) bnorm = c.pixel; else bnorm = BlackPixel(dpy, screen); }
 	cur = XCreateFontCursor(dpy, XC_left_ptr); XDefineCursor(dpy, root, cur);
 	if (bar) { xfont = font[0] ? XftFontOpenName(dpy, screen, font) : NULL; if (!xfont) xfont = XftFontOpenName(dpy, screen, "monospace"); if (!xfont) xfont = XftFontOpenName(dpy, screen, "fixed"); }
 	if (xfont) {
 		barh = xfont->ascent + xfont->descent + 2 * (int)barpad;
 		Visual *vis = DefaultVisual(dpy, screen); Colormap cm = DefaultColormap(dpy, screen);
-		XftColorAllocName(dpy, vis, cm, col_bg, &cbg); XftColorAllocName(dpy, vis, cm, col_fg, &cfg);
-		XftColorAllocName(dpy, vis, cm, col_sel, &cselbg); XftColorAllocName(dpy, vis, cm, col_selfg, &cselfg);
-		XftColorAllocName(dpy, vis, cm, col_status, &cstatus);
+		XftColorAllocName(dpy, vis, cm, col_barbg, &cbg); XftColorAllocName(dpy, vis, cm, col_barfg, &cfg);
+		XftColorAllocName(dpy, vis, cm, col_tag_sel_bg, &cselbg); XftColorAllocName(dpy, vis, cm, col_tag_sel_fg, &cselfg);
+		XftColorAllocName(dpy, vis, cm, col_status, &cstatus); XftColorAllocName(dpy, vis, cm, col_accent, &caccent);
 	}
 	applybargeom();
 	if (xfont) {
@@ -591,6 +601,8 @@ static void scan(void) {
 		else { Atom t; int fmt; unsigned long n,left; unsigned char *p=NULL; int has=XGetWindowProperty(dpy,wins[i],netstate,0,1,False,XA_CARDINAL,&t,&fmt,&n,&left,&p)==Success && p && n>0; if(p) XFree(p); if(has) manage(wins[i],&wa); }
 	}
 	if (wins) XFree(wins);
+	sortclients();
+	if (savesel) { Client *c=wintoclient(savesel); if(c){ mon.sel=c; mon.tagsel[c->tag]=c; } savesel=None; }
 	applybargeom(); arrange(); showhide(); focus(mon.sel);
 }
 static void cleanup(void) {
@@ -601,7 +613,7 @@ static void cleanup(void) {
 	if (mon.pix) XFreePixmap(dpy, mon.pix);
 	if (mon.gc) XFreeGC(dpy, mon.gc);
 	if (mon.barwin) XDestroyWindow(dpy, mon.barwin);
-	if (xfont) { Visual *vis = DefaultVisual(dpy, screen); Colormap cm = DefaultColormap(dpy, screen); XftColorFree(dpy, vis, cm, &cbg); XftColorFree(dpy, vis, cm, &cfg); XftColorFree(dpy, vis, cm, &cselbg); XftColorFree(dpy, vis, cm, &cselfg); XftColorFree(dpy, vis, cm, &cstatus); XftFontClose(dpy, xfont); xfont = NULL; }
+	if (xfont) { Visual *vis = DefaultVisual(dpy, screen); Colormap cm = DefaultColormap(dpy, screen); XftColorFree(dpy, vis, cm, &cbg); XftColorFree(dpy, vis, cm, &cfg); XftColorFree(dpy, vis, cm, &cselbg); XftColorFree(dpy, vis, cm, &cselfg); XftColorFree(dpy, vis, cm, &cstatus); XftColorFree(dpy, vis, cm, &caccent); XftFontClose(dpy, xfont); xfont = NULL; }
 	if (!reloading) delprop(root, A.net[NetActiveWindow]);
 	XSetInputFocus(dpy, PointerRoot, RevertToPointerRoot, CurrentTime);
 	XSelectInput(dpy, root, NoEventMask); XSync(dpy, False); XCloseDisplay(dpy); dpy = NULL;

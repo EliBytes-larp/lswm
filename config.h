@@ -12,12 +12,14 @@ static const int masterleft = 1;          /* master side (1 = left, 0 = right) *
 static const int hoverfocus = 1;          /* focus follows mouse (1 = on, 0 = off) */
 
 /* Colors */
-static const char col_norm[] = "#444444";  /* unfocused border */
-static const char col_sel[]  = "#5f87af";  /* focused border/accent */
-static const char col_bg[]   = "#1c1c1c";  /* bar background */
-static const char col_fg[]   = "#999999";  /* bar text */
-static const char col_selfg[] = "#ffffff"; /* selected tag text */
-static const char col_status[] = "#777777";/* status/title text */
+static const char col_border_norm[] = "#444444"; /* unfocused window border */
+static const char col_border_sel[]  = "#5f87af"; /* focused window border */
+static const char col_barbg[]       = "#1c1c1c"; /* bar background */
+static const char col_barfg[]       = "#bbbbbb"; /* bar normal text */
+static const char col_tag_sel_bg[]  = "#5f87af"; /* selected tag background */
+static const char col_tag_sel_fg[]  = "#1c1c1c"; /* selected tag text */
+static const char col_status[]      = "#bbbbbb"; /* status/title text */
+static const char col_accent[]      = "#5f87af"; /* bar accent line/indicator */
 
 /* Bar */
 static const char font[] = "monospace:size=10";  /* bar font */
@@ -32,12 +34,12 @@ static const char *menucmd[] = {"cast", NULL};  /* launcher */
 static const char *lockcmd[] = {"xlock", NULL}; /* lock screen */
 static const char *volupcmd[] = {"pactl","set-sink-volume","@DEFAULT_SINK@","+5%",NULL};        /* volume up */
 static const char *voldowncmd[] = {"pactl","set-sink-volume","@DEFAULT_SINK@","-5%",NULL};      /* volume down */
-static const char *volmutecmd[] = {"pactl","set-sink-mute","@DEFAULT_SINK@","toggle",NULL};     /* mute output */
+static const char *volmutecmd[] = {"pactl","set-sink-mute","@DEFAULT_SINK@","toggle",NULL}    ; /* mute output */
 static const char *micmutecmd[] = {"pactl","set-source-mute","@DEFAULT_SOURCE@","toggle",NULL}; /* mute mic */
 static const char *brupcmd[] = {"brightnessctl","set","5%+",NULL};   /* brightness up */
 static const char *brdowncmd[] = {"brightnessctl","set","5%-",NULL}; /* brightness down */
 
-/* Keybinds */
+/* Keys */
 #define MOD Mod4Mask
 #define TAGKEYS(K,T) {MOD,K,view,{.i=T}},{MOD|ShiftMask,K,tag,{.i=T}}
 
