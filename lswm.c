@@ -261,7 +261,7 @@ static void drawbar(void) {
 		XGlyphInfo e2; XftTextExtentsUtf8(dpy, xfont, (const XftChar8 *)sp, (int)strlen(sp), &e2);
 		XftDrawStringUtf8(dr, &cstatus, xfont, W - (int)e2.xOff - (int)barpad, base, (const XftChar8 *)sp, (int)strlen(sp));
 	}
-	{ int bl = MIN((int)barlinepx, H); if (bl > 0) XftDrawRect(dr, &caccent, 0, bartop ? H - bl : 0, (unsigned int)W, (unsigned int)bl); }
+	{ int bl = MIN((int)barlinepx, H); if (bl > 0) XftDrawRect(dr, &caccent, 0, H - bl, (unsigned int)W, (unsigned int)bl); }
 	XCopyArea(dpy, mon.pix, mon.barwin, mon.gc, 0, 0, (unsigned int)W, (unsigned int)H, 0, 0);
 	XftDrawDestroy(dr);
 }
@@ -564,7 +564,7 @@ static void setup(void) {
 	cur = XCreateFontCursor(dpy, XC_left_ptr); XDefineCursor(dpy, root, cur);
 	if (bar) { xfont = font[0] ? XftFontOpenName(dpy, screen, font) : NULL; if (!xfont) xfont = XftFontOpenName(dpy, screen, "monospace"); if (!xfont) xfont = XftFontOpenName(dpy, screen, "fixed"); }
 	if (xfont) {
-		barh = xfont->ascent + xfont->descent + 2 * (int)barpad;
+		barh = xfont->ascent + xfont->descent + 2 * (int)barpad + (int)barlinepx;
 		Visual *vis = DefaultVisual(dpy, screen); Colormap cm = DefaultColormap(dpy, screen);
 		XftColorAllocName(dpy, vis, cm, col_barbg, &cbg); XftColorAllocName(dpy, vis, cm, col_barfg, &cfg);
 		XftColorAllocName(dpy, vis, cm, col_tag_sel_bg, &cselbg); XftColorAllocName(dpy, vis, cm, col_tag_sel_fg, &cselfg);
